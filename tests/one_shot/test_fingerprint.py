@@ -22,7 +22,7 @@ def installed(tmp_path, monkeypatch):
     """Every package installed from an index; tests change one thing at a time."""
     metadata = {
         name: SimpleNamespace(version="1.0", read_text=lambda _: None)
-        for name in PACKAGES
+        for name in ("nanofaas-edgelab", *PACKAGES)
     }
     for module in ("edgelab", *PACKAGES.values()):
         (tmp_path / module).mkdir()
@@ -67,7 +67,7 @@ def test_files_count_only_where_a_version_does_not_fix_them(installed):
     assert artifacts.fingerprint_document()["development"] is False
 
 
-@pytest.mark.parametrize("name", PACKAGES)
+@pytest.mark.parametrize("name", ["nanofaas-edgelab", *PACKAGES])
 def test_an_editable_package_is_development(installed, name):
     _, metadata = installed
     assert artifacts.fingerprint_document()["development"] is False
@@ -97,16 +97,16 @@ def test_a_qualification_from_development_stops_before_any_machine(
 
 
 @pytest.mark.parametrize("stage", ["calibration", "qualification", "pilot"])
-def test_a_development_installation_refuses_what_only_wheels_can_use(
+def test_a_development_installation_refuses_what_only_a_fixed_copy_can_use(
     stage, tmp_path, monkeypatch
 ):
-    """Its scientific calibration would be useless to the wheels, hours later."""
+    """Its scientific calibration would be useless to the fixed copy, hours later."""
     monkeypatch.setattr(
         "edgelab.plans.fingerprint_document", lambda: {"development": True}
     )
     scenario = load_scenario(Path(f"one-shot-multifunction-{stage}.yaml"))
     environment = load_environment(Path("multipass-one-shot.yaml.example"))
-    with pytest.raises(ValueError, match="install the built wheels"):
+    with pytest.raises(ValueError, match="--no-editable"):
         build_workflow(scenario, environment, root=tmp_path, run_dir=tmp_path / "run")
     assert not (tmp_path / "run").exists()
 

@@ -6,7 +6,7 @@ import hashlib
 import json
 import os
 import tempfile
-from importlib.metadata import distribution
+from importlib.metadata import Distribution, distribution
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -68,6 +68,15 @@ def _files_hash(package: str) -> str:
     return content_hash(canonical_bytes(entries))
 
 
+def _origin(package: Distribution) -> dict[str, Any]:
+    """Return where a package came from; empty for one from an index."""
+    return json.loads(package.read_text("direct_url.json") or "{}")
+
+
+def _editable(origin: dict[str, Any]) -> bool:
+    return bool(origin.get("dir_info", {}).get("editable"))
+
+
 def fingerprint_document() -> dict[str, Any]:
     """Describe the code an experiment runs.
 
@@ -77,14 +86,14 @@ def fingerprint_document() -> dict[str, Any]:
     """
     document: dict[str, Any] = {
         "edgelabFiles": _files_hash("edgelab"),
-        "development": False,
+        "development": _editable(_origin(distribution("nanofaas-edgelab"))),
     }
     for name in ("nanolab", "sonata-engine", "sonata-tasks"):
         installed = distribution(name)
         document[name] = {"version": installed.version}
-        if origin := installed.read_text("direct_url.json"):
+        if origin := _origin(installed):
             document[name]["files"] = _files_hash(name.replace("-", "_"))
-            if json.loads(origin).get("dir_info", {}).get("editable"):
+            if _editable(origin):
                 document["development"] = True
     return document
 

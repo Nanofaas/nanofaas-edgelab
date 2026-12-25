@@ -227,9 +227,9 @@ keep their recipe setting; auction deadlines and acceptance thresholds are uncha
 
 ## Run the three workflows
 
-Use `edgelab run`, from a workspace checkout (`uv run --locked edgelab ...`) or
+Use `edgelab run`, from a checkout (`uv run --locked edgelab ...`) or
 from the installed wheels. A qualification, and every stage whose purpose is
-`scientific-experiment`, starts only from the wheels: calibration included,
+`scientific-experiment`, starts only from a fixed copy (`uv sync --locked --no-editable`): calibration included,
 because its profile is bound to the installation that made it.
 
 ```sh
@@ -316,7 +316,7 @@ No Azure credentials are included in exported local manifests.
 
 ## Validation dossier
 
-The checked-in [Multipass dossier](../../../docs/testing/one-shot-multipass/b6-public-cli/README.md)
+The checked-in [Multipass dossier](https://github.com/Nanofaas/nanolab/blob/main/docs/testing/one-shot-multipass/b6-public-cli/README.md)
 records actual public CLI commands, immutable receipts, successful and rejected
 qualification attempts, raw request/SDK observations, cleanup journals and the
 local comparison results. Its scope remains workflow validation. Phase C needs
@@ -344,7 +344,7 @@ Use the packaged `one-shot-heterogeneous-calibration`, `qualification`, and `pil
 scenario templates for five different edges and a terminal cloud. They require
 real immutable artifact references and a measured capacity matrix; their zero
 hashes are intentional blockers, not runnable qualification. See
-[the campaign dossier](../../../docs/testing/one-shot-heterogeneous-multipass/README.md) for the
+[the campaign dossier](https://github.com/Nanofaas/nanolab/blob/main/docs/testing/one-shot-heterogeneous-multipass/README.md) for the
 resource table, sparse graph, acquisition gates and conditional paired analysis.
 `freeze_campaign_protocol` and `write_campaign_scenarios` emit standard public
 experiment scenarios; no separate infrastructure orchestration or CLI is needed.
@@ -623,7 +623,7 @@ identity require a new fingerprint and fresh overhead/calibration/timing
 qualification; older runs remain evidence of their original configuration.
 
 The historical Azure matrix included six one-shot Rust images (the generic
-workload and five campaign functions). Use the [platform release profiles](../../../README.md#amd64-and-arm64-release-recipes)
+workload and five campaign functions). Use the [platform release profiles](https://github.com/Nanofaas/nanolab/blob/main/README.md#amd64-and-arm64-release-recipes)
 to determine the current selection. The deterministic
 handler-envelope scenario includes those six functions. NanoLab's metric
 catalogue collects the three node/peer P2P gauges without a function selector;
@@ -831,7 +831,7 @@ an external profile after preparation.
 forecasts, every observation reports the forecast error per interval, edge node and
 function in `forecast-errors.csv`, and `edgelab forecast-replay`
 replays a finished run through the forecasters offline; see
-[the one-minute observation](../../../docs/testing/one-shot-multipass/continuous-60s-inputs.md#the-same-minute-run-with-a-nanofaas-load-forecast).
+[the one-minute observation](https://github.com/Nanofaas/nanolab/blob/main/docs/testing/one-shot-multipass/continuous-60s-inputs.md#the-same-minute-run-with-a-nanofaas-load-forecast).
 
 ## Operational failures, finalization and configuration
 
@@ -918,10 +918,10 @@ These are invocation examples; choose one display when launching a normally
 prepared observation (do not run them as verification commands):
 
 ```bash
-uv run --frozen --all-packages --all-groups edgelab observe run FREEZE RUN --archive ARCHIVE --display console
-uv run --frozen --all-packages --all-groups edgelab observe run FREEZE RUN --archive ARCHIVE --display tui
-uv run --frozen --all-packages --all-groups edgelab observe run FREEZE RUN --archive ARCHIVE --display json
-uv run --frozen --all-packages --all-groups edgelab observe run FREEZE RUN --archive ARCHIVE --display none
+uv run --frozen edgelab observe run FREEZE RUN --archive ARCHIVE --display console
+uv run --frozen edgelab observe run FREEZE RUN --archive ARCHIVE --display tui
+uv run --frozen edgelab observe run FREEZE RUN --archive ARCHIVE --display json
+uv run --frozen edgelab observe run FREEZE RUN --archive ARCHIVE --display none
 ```
 
 `console` is the default. Scripts consuming the former JSON stdout must select
@@ -965,7 +965,7 @@ post-verification summary.
 Future normal preparations fingerprint the new NanoLab modules, active launcher,
 Rich, TUI toolkit and Typer sources and versions. Existing freezes and historical
 fingerprints are unchanged; code drift still stops before inventory/acquisition.
-See [verification evidence](../../../docs/testing/one-shot-reporting-separation.md).
+See [verification evidence](https://github.com/Nanofaas/nanolab/blob/main/docs/testing/one-shot-reporting-separation.md).
 
 
 ## OpenTofu-owned Multipass fleets
@@ -994,8 +994,7 @@ checksum verification evidence with the run. The provider connects through SSH
 and uses the existing known-host policy; no Multipass TCP daemon is required.
 
 This feature requires `sonata-engine`/`sonata-tasks` 0.7.1, pinned by Nanolab
-and available on PyPI. Install the workspace with `uv sync --locked --all-packages
---all-groups`; no candidate wheel or local dependency override is required.
+and available on PyPI. Install EdgeLab with `uv sync --locked`; no candidate wheel or local dependency override is required.
 
 Each run keeps its immutable module, local state, ownership record and private
 CLI diagnostics under `infrastructure/<site>`. Keep this directory until cleanup
@@ -1021,7 +1020,7 @@ node: OpenTofu creates six VMs. The operator, build tools, generator, Prometheus
 Loki and supervisor remain on the Linux operator host. A dedicated operator VM
 would be additional infrastructure; it is not silently counted as an edge.
 
-Use `uv sync --locked --all-packages --all-groups` in the Nanolab checkout.
+Use `uv sync --locked` in the EdgeLab checkout.
 Ansible runs in that same Python environment. Its preflight and the pinned
 Workbench installation run before VM acquisition. OpenTofu owns VM creation and
 release; Ansible bootstraps the guests, loads images, deploys the runtime and

@@ -1,10 +1,13 @@
 # EdgeLab
 
 One-shot offloading experiments on NanoFaaS edge and cloud nodes: calibration,
-timing qualification, comparisons and observations. NanoLab provisions the
-machines and deploys NanoFaaS; EdgeLab imports it only through `nanolab.api`.
+timing qualification, comparisons and observations.
+[NanoLab](https://github.com/Nanofaas/nanolab) provisions the machines and deploys
+NanoFaaS; EdgeLab imports it only through `nanolab.api`.
 
 ```bash
+git clone https://github.com/Nanofaas/nanofaas-edgelab.git && cd nanofaas-edgelab
+uv sync --locked && source .venv/bin/activate
 export NANOFAAS_ROOT=/path/to/nanofaas
 edgelab plan one-shot-calibration.yaml --environment multipass-one-shot.yaml.example
 edgelab run one-shot-calibration.yaml --environment multipass-one-shot.yaml.example
@@ -52,8 +55,8 @@ One-shot runs (calibration, qualification, experiment, observation) deploy the
 there:
 
 - ansible-core 2.20.x and requests, installed with EdgeLab in the same Python
-  environment. `uv sync --locked --all-packages --all-groups` reproduces the
-  workspace versions; no separate global Ansible installation is required.
+  environment. `uv sync --locked` reproduces the
+  tested versions; no separate global Ansible installation is required.
 - Docker reachable by the operator user;
 - git and network access for the first `ansible-galaxy` install of the
   collection into the workspace;
@@ -66,13 +69,13 @@ run's VMs. Ports are checked again before the first Workbench member deploys.
 One-shot guests install runtime packages only; compilation runs on the operator.
 
 An experiment is identified by EdgeLab's files and the versions of NanoLab and
-Sonata it runs on. An editable installation, such as this workspace, is a
+Sonata it runs on. An editable installation, which is what `uv sync` makes, is a
 development one: it can observe and run workflow validations, but
 `one-shot-qualification` and every stage of a `scientific-experiment`, its
-calibration included, refuse to start. Build the wheels (`uv build
---all-packages`) and install the three together in a new environment, then run
-all the stages from there. Install NanoLab from its wheel, never by name: the
-`nanolab` on PyPI is an unrelated project.
+calibration included, refuse to start. For those, commit your changes, install a fixed copy with
+`uv sync --locked --no-editable` and run all the stages from it. Do not install
+NanoLab by name: the `nanolab` on PyPI is an unrelated project. `pyproject.toml`
+selects the right one by its commit.
 
 ## Evidence
 

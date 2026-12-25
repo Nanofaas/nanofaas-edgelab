@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[4] / "scripts/compare-run-shape.py"
+SCRIPT = Path(__file__).parents[2] / "scripts/compare-run-shape.py"
 spec = importlib.util.spec_from_file_location("compare_run_shape", SCRIPT)
 assert spec is not None and spec.loader is not None
 shape = importlib.util.module_from_spec(spec)
