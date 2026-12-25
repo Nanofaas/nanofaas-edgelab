@@ -54,6 +54,7 @@ dev = [
     "bandit>=1.8",
     "basedpyright>=1.39.3",
     "import-linter>=2.11",
+    "pre-commit>=4.0",
     "pytest>=9.0.3",
     "pytest-cov>=6.0",
     "ruff==0.16.6",
@@ -61,7 +62,13 @@ dev = [
 ]
 
 [tool.uv.sources]
-nanolab = { workspace = true }
+# Not on an index: the `nanolab` on PyPI is an unrelated project. One commit fixes
+# NanoLab and the tui-toolkit it brings; change it here, then run `uv lock`.
+nanolab = { git = "https://github.com/Nanofaas/nanolab.git", rev = "c798580aa02616b5e7e46cc2856f9f7d8a1e175a", subdirectory = "packages/nanolab" }
+
+[tool.uv]
+# `uv sync --no-editable` must rebuild at every commit, not only when this file changes.
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true } }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -116,8 +123,7 @@ ignore = [
 
 [tool.ruff.lint.isort]
 # Declared rather than inferred: ruff derives first-party packages from the
-# project root, which changes with --config, and this workspace runs ruff once
-# per package. See the same note in the sibling projects.
+# project root, which changes with --config.
 known-first-party = ["edgelab"]
 
 [tool.ruff.lint.per-file-ignores]
@@ -127,6 +133,8 @@ known-first-party = ["edgelab"]
 "src/edgelab/commands/*.py" = [
     "D103", "D401", "E402", "E501", "PERF401", "RET504", "RUF001",
 ]
+# A loose script, moved as it was.
+"scripts/*.py" = ["PERF401", "RUF100"]
 # Test functions are documented by their name; requiring a docstring on every
 # one of them is noise, not documentation. Style rules (D2xx/D4xx) still apply.
 "tests/**/*.py" = [
@@ -167,10 +175,7 @@ fail_under = 86
 # =============================================================================
 # basedpyright - type checking
 # =============================================================================
-# Raised from "basic" to match the sibling projects. reportImplicitOverride is
-# left off because typing.override requires 3.12 and tui-toolkit in this
-# workspace supports 3.11; keeping the two packages on one setting is worth
-# more than the rule here.
+# The setting of nanolab, which this code comes from.
 
 [tool.basedpyright]
 include = [
@@ -194,7 +199,7 @@ ignore = [
 typeCheckingMode = "standard"
 reportMissingTypeStubs = false
 reportPrivateUsage = false
-venvPath = "../.."
+venvPath = "."
 venv = ".venv"
 
 # =============================================================================

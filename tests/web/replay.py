@@ -1,6 +1,6 @@
 """Replay a recorded run into a new folder, to see the page live without machines.
 
-python packages/edgelab/tests/web/replay.py SOURCE DESTINATION --speed 60
+python tests/web/replay.py SOURCE DESTINATION --speed 60
 """
 
 import argparse

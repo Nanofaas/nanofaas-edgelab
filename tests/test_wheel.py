@@ -1,4 +1,4 @@
-"""The built wheels plan an experiment away from any checkout of this repository."""
+"""The built wheel plans an experiment away from any checkout of this repository."""
 
 import os
 import shutil
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from tests.catalog_fixture import make_function
 
-PACKAGES = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def run(*command, **options):
@@ -26,24 +26,16 @@ def run(*command, **options):
 def test_presets_are_found_outside_a_checkout(tmp_path):
     installed, operator = tmp_path / "installed", tmp_path / "operator"
     operator.mkdir()
-    for name in ("nanolab", "edgelab"):
-        source = tmp_path / name
-        shutil.copytree(
-            PACKAGES / name,
-            source,
-            ignore=shutil.ignore_patterns("tests", "*.egg-info", "__pycache__"),
-        )
-        run(
-            "uv",
-            "build",
-            "-q",
-            "--wheel",
-            "--offline",
-            "--no-sources",
-            source,
-            "-o",
-            tmp_path,
-        )
+    source = tmp_path / "source"
+    source.mkdir()
+    for name in ("pyproject.toml", "README.md", "LICENSE"):
+        shutil.copy(ROOT / name, source)
+    shutil.copytree(
+        ROOT / "src",
+        source / "src",
+        ignore=shutil.ignore_patterns("*.egg-info", "__pycache__"),
+    )
+    run("uv", "build", "-q", "--wheel", "--offline", source, "-o", tmp_path)
     run(
         "uv",
         "pip",
@@ -68,11 +60,11 @@ def test_presets_are_found_outside_a_checkout(tmp_path):
     where = run(
         sys.executable,
         "-c",
-        "import edgelab, nanolab; print(edgelab, nanolab)",
+        "import edgelab; print(edgelab)",
         cwd=operator,
         env=environment,
     )
-    assert where.count(str(installed)) == 2
+    assert str(installed) in where
     planned = run(
         sys.executable,
         installed / "bin/edgelab",

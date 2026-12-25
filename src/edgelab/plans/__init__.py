@@ -43,7 +43,7 @@ def build_workflow(
     checkout.
     """
     # The installation is part of a scientific calibration's identity: made here,
-    # it would be refused after hours by the wheels that can qualify.
+    # it would be refused after hours by the fixed copy that can qualify.
     scientific = scenario.workflow == "one-shot-qualification" or (
         scenario.one_shot is not None
         and scenario.one_shot.purpose == "scientific-experiment"
@@ -51,8 +51,9 @@ def build_workflow(
     if run_dir is not None and scientific and fingerprint_document()["development"]:
         raise ValueError(
             "a development installation cannot qualify, nor run any stage of a "
-            "scientific experiment: NanoLab runs from an editable source; "
-            "install the built wheels and run every stage from there"
+            "scientific experiment: EdgeLab, NanoLab or Sonata runs from an "
+            "editable source; make a fixed copy with `uv sync --locked "
+            "--no-editable` and run every stage from there"
         )
     # The builders import the tasks they compose; a plain configuration check
     # should not pay for them.

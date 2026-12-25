@@ -70,7 +70,7 @@ revisions from c0d15e3d (2026-10-29) resolve to
 `it.unimib.datai.nanofaas.execution.QueueObservation`, later revisions to
 `it.unimib.datai.nanofaas.scheduler.QueueObservation`. Revisions before
 c0d15e3d (2026-10-29) have no queue observation, and a log-enabled run on them
-is refused. [nanofaas-revisions.md](../../../docs/nanofaas-revisions.md) lists the revisions
+is refused. [nanofaas-revisions.md](https://github.com/Nanofaas/nanolab/blob/main/docs/nanofaas-revisions.md) lists the revisions
 the October-November experiments used. Set `queueLogger:
 scheduler` or `queueLogger: execution` to choose it explicitly. The resolved
 name is part of the logging fingerprint, so a calibration made with one
