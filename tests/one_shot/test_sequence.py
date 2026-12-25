@@ -109,6 +109,8 @@ def test_the_distribution_is_built_in_a_stage_not_the_checkout(tmp_path):
         ("init", "-q"),
         ("config", "user.email", "t@example.com"),
         ("config", "user.name", "T"),
+        # Its lock file comes and goes while the test lists the directory.
+        ("config", "maintenance.auto", "false"),
     ):
         subprocess.run(("git", *args), cwd=source, check=True)
     gradlew = source / "gradlew"
