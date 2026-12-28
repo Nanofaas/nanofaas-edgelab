@@ -1,3 +1,4 @@
+import { networkPanel, designCard } from "./network.js";
 // Read-only page. Everything that comes from an experiment is put in the page as
 // text, never as markup. A value that is missing is shown as a dash.
 
@@ -54,13 +55,15 @@ function part(name, data, build) {
     ? document.activeElement.getAttribute("href") || document.activeElement.id : null;
   const open = old && [...old.node.querySelectorAll("details")].map((d) => d.open);
   const scroll = old && old.node.querySelector(".events, .log")?.scrollTop;
+  const x = old?.node.querySelector(".canvas")?.scrollLeft;
   if (old) old.node.replaceWith(made);
   else main.append(made);
   view.parts.set(name, { text, node: made });
   made.querySelectorAll("details").forEach((d, index) => { d.open = !!open?.[index]; });
+  if (x && made.querySelector(".canvas")) made.querySelector(".canvas").scrollLeft = x;
   if (scroll) made.querySelector(".events, .log").scrollTop = scroll;
   if (focus) {
-    [...made.querySelectorAll("a, button, input")]
+    [...made.querySelectorAll("a, button, input, [tabindex]")]
       .find((n) => n.id === focus || n.getAttribute("href") === focus)?.focus();
   }
 }
@@ -94,6 +97,7 @@ function span(milliseconds) {
 }
 
 const LIFECYCLE = {
+  preview: ["active", "◇", "preview"],
   running: ["active", "▶", "running"],
   cleanup: ["active", "▶", "releasing resources"],
   archiving: ["active", "▶", "archiving"],
@@ -264,10 +268,17 @@ function values(lines, head, show) {
 // ---------------------------------------------------------------- list
 
 function showList() {
+  const designs = new Map();
   repeat(5, async (mine) => {
     const runs = await ask("/api/runs");
     if (view !== mine) return;
-    const known = new Set(runs.map((run) => run.id));
+    const previews = runs.filter(r=>r.lifecycle==="preview");
+    await Promise.all(previews.filter(r=>!designs.has(r.id)).map(async r=>{
+      try { designs.set(r.id,await ask("/api/runs/"+r.id)); }
+      catch { designs.set(r.id,null); }
+    }));
+    if (view !== mine) return;
+    const known = new Set(runs.filter(r=>r.lifecycle!=="preview").map(r=>r.id));
     chosen = new Set([...chosen].filter((id) => known.has(id)));
     part("list", runs, () => {
       const compare = el("button", {
@@ -284,12 +295,15 @@ function showList() {
           compare.disabled = chosen.size < 2;
         },
       });
-      const newest = [...runs].sort((a, b) =>
+      const newest = runs.filter(r=>r.lifecycle!=="preview").sort((a, b) =>
         String(b.startedAt || "").localeCompare(String(a.startedAt || "")));
       return el("div", {}, el("h1", {}, "Experiments"),
-        el("div", { class: "toolbar" }, compare,
-          el("span", { class: "soft" }, "Select two or three experiments.")),
-        el("section", { class: "card" }, runs.length ? table(
+        el("p", {class:"soft"}, "Open a run to inspect its network, or a bundle to preview its workload."),
+        previews.length ? el("section",{class:"designs"},el("h2",{},"Experiment bundles"),
+          el("div",{class:"design-grid"},previews.map(r=>designCard(el,svg,r,designs.get(r.id))))) : null,
+        newest.length ? el("div", { class: "toolbar" }, el("h2",{},"Runs"), compare,
+          el("span", { class: "soft" }, "Select two or three experiments.")) : null,
+        newest.length || !previews.length ? el("section", { class: "card" }, newest.length ? table(
           [{ name: "" }, { name: "Name" }, { name: "State" }, { name: "Evidence" },
             { name: "Qualification" }, { name: "Mode" }, { name: "Workflow" },
             { name: "Started" }, { name: "Duration", number: true }],
@@ -297,7 +311,7 @@ function showList() {
             lifecycle(run), validity(run), qualified(run), run.mode, run.workflow,
             clock(run.startedAt, true),
             span(new Date(run.lastSignalAt) - new Date(run.startedAt || NaN))]))
-          : el("p", {}, "No experiment in this folder yet.")));
+          : el("p", {}, "No experiment in this folder yet.")) : null);
     });
   });
 }
@@ -307,12 +321,12 @@ function showList() {
 function header(id, run, node) {
   const signal = run.lastSignalAt && !FINISHED.includes(run.lifecycle)
     ? `last signal ${span(Date.now() - new Date(run.lastSignalAt))} ago` : null;
-  part("header", [run, node, signal], () => el("div", {},
+  part("header", [run, node, signal], () => el("div", {class:"run-header"},
     el("p", { class: "soft" }, el("a", { href: "#/" }, "Experiments"),
       node ? [" / ", el("a", { href: `#/run/${id}` }, run.name)] : null),
     el("h1", {}, node || run.name),
     el("div", { class: "badges" }, run.mode ? el("strong", {}, run.mode.toUpperCase()) : null,
-      lifecycle(run), validity(run), qualified(run),
+      lifecycle(run), run.lifecycle === "preview" ? null : [validity(run), qualified(run)],
       signal ? el("span", { class: "soft" }, signal) : null),
     run.repetition ? el("p", { class: "soft" },
       `Mode, plan and counts are those of ${repetition(run)}.`) : null));
@@ -321,7 +335,7 @@ function header(id, run, node) {
 function notices(run) {
   part("notices", [run.cause, run.anomalies, run.violations, run.problems], () => {
     const list = (title, kind, items) => items?.length
-      ? el("section", { class: `card notice ${kind}` }, el("h2", {}, title),
+      ? el("details", { class: `card notice ${kind}` }, el("summary", {}, title + " (" + items.length + ")"),
         el("ul", {}, items.map((item) => el("li", {}, item)))) : null;
     return el("div", {},
       list("Why it stopped", "", run.cause ? [run.cause] : []),
@@ -366,72 +380,16 @@ function progress(run) {
   });
 }
 
-function map(plan, names) {
-  const width = 400, height = 330, places = new Map();
-  names.forEach((name, index) => {
-    const angle = (index / names.length) * 2 * Math.PI - Math.PI / 2;
-    places.set(name, [width / 2 + 155 * Math.cos(angle), height / 2 + 115 * Math.sin(angle)]);
-  });
-  const totals = new Map();
-  for (const link of plan.links) {
-    if (!places.has(link.source) || !places.has(link.target)) continue;
-    const key = JSON.stringify([link.source, link.target]);
-    totals.set(key, (totals.get(key) || 0) + link.rate);
-  }
-  const most = Math.max(...totals.values(), 1e-9);
-  const links = [], local = new Map();
-  for (const [key, rate] of totals) {
-    const [source, target] = JSON.parse(key);
-    if (source === target) { local.set(source, rate); continue; }
-    const [x1, y1] = places.get(source), [x2, y2] = places.get(target);
-    const length = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / length, uy = (y2 - y1) / length;
-    // Bent to its left, so the two directions between a pair stay apart.
-    const d = `M${x1 + ux * 34} ${y1 + uy * 34}Q${(x1 + x2) / 2 + uy * 22} `
-      + `${(y1 + y2) / 2 - ux * 22} ${x2 - ux * 40} ${y2 - uy * 40}`;
-    const text = `${source} to ${target}: ${number(rate, 2)} requests/s planned`;
-    links.push(svg("g", { tabindex: 0, role: "img", "aria-label": text },
-      svg("title", {}, text), svg("path", { class: "hit", d }),
-      svg("path", { class: "link", d, "marker-end": "url(#arrow)",
-        "stroke-width": 1.5 + 4 * (rate / most) })));
-  }
-  return svg("svg", { class: "map", viewBox: `0 0 ${width} ${height}`, role: "group",
-    "aria-label": "Planned traffic between nodes" },
-  svg("defs", {}, svg("marker", { id: "arrow", viewBox: "0 0 8 8", refX: 2, refY: 4,
-    markerWidth: 9, markerHeight: 9, markerUnits: "userSpaceOnUse", orient: "auto" },
-  svg("path", { d: "M0 0L8 4L0 8z" }))),
-  links,
-  names.map((name) => {
-    const [x, y] = places.get(name);
-    return svg("g", {}, svg("circle", { cx: x, cy: y, r: 32 }),
-      svg("text", { x, y: y + (local.has(name) ? -1 : 4), "text-anchor": "middle" },
-        name.length > 9 ? `${name.slice(0, 8)}…` : name),
-      local.has(name) ? svg("text", { class: "sub", x, y: y + 13, "text-anchor": "middle" },
-        `${number(local.get(name), 1)}/s`) : null);
-  }));
-}
-
 function traffic(shown) {
   const plan = shown.plan;
   const forwarded = Object.entries(shown.requests.provisional?.forwarded || {});
-  part("traffic", [plan, forwarded, shown.nodes.map((node) => node.id)], () => el("div",
-    { class: "pair" },
-    card(plan ? `Planned traffic, interval ${plan.epoch + 1}` : "Planned traffic",
-      plan ? [el("div", { class: "scroll" }, map(plan, shown.nodes.map((node) => node.id))),
-        el("p", { class: "soft" }, "Thicker arrows carry more requests per second. The rate "
-          + "inside a node is what it plans to serve itself."),
-        el("details", {}, el("summary", {}, "Planned rates as a table"), table(
-          [{ name: "From" }, { name: "To" }, { name: "Function" },
-            { name: "Requests/s", number: true }],
-          plan.links.map((link) => [link.source,
-            link.source === link.target ? "itself" : link.target, link.function,
-            number(link.rate, 2)])))]
-        : el("p", { class: "soft" }, "No plan recorded.")),
-    card("Forwarded, as reported by responses",
-      el("p", { class: "soft" }, shown.requests.settled
-        ? "The run is over: see its report for the final destinations."
-        : "Where answered requests say they were sent. Not comparable with the plan."),
-      forwarded.length ? table([{ name: "Sent to" }, { name: "Requests", number: true }],
-        forwarded.map(([name, count]) => [name, number(count)])) : null)));
+  part("traffic", [plan, forwarded, shown.requests.settled], () => el("div", {},
+    plan ? el("details", { class: "card" }, el("summary", {}, "Planned rates by function · interval " + (plan.epoch+1)),
+      table([{ name: "From" }, { name: "To" }, { name: "Function" }, { name: "Requests/s", number: true }],
+        plan.links.map(link => [link.source, link.source === link.target ? "itself" : link.target,
+          link.function, number(link.rate, 2)]))) : null,
+    forwarded.length ? el("details", { class:"card" }, el("summary", {}, "Forwarded by target · cumulative responses"),
+      table([{ name:"Sent to" }, { name:"Requests", number:true }], forwarded.map(([name,count])=>[name,number(count)]))) : null));
 }
 
 function requests(shown) {
@@ -501,6 +459,18 @@ const over = (shown) => FINISHED.includes(shown.summary.lifecycle) && !shown.beh
 function showRun(id) {
   view.id = id;
   let shown = null, resources = null;
+  const state = {};
+  const redraw = () => {
+    if (!shown.nodes.length) {
+      part("network", null, () => el("div", {}));
+      return;
+    }
+    const ui = { el, svg, number, bytes, percent, latest, spark, clock };
+    part("network", [state, shown.nodes, shown.peerGraph, shown.network, shown.windows,
+      shown.observed, shown.plan, resources, shown.summary.lifecycle,
+      shown.observed && Date.now()/1000-shown.observed.at>15],
+      () => networkPanel(ui,id,shown,resources,state,redraw));
+  };
   repeat(2, async (mine) => {
     const answer = await ask(`/api/runs/${id}`);
     if (view !== mine) return true;
@@ -508,6 +478,8 @@ function showRun(id) {
     shown = answer;
     document.title = `${shown.summary.name} · EdgeLab`;
     header(id, shown.summary);
+    redraw();
+    if (shown.summary.lifecycle === "preview") return true;
     notices(shown.summary);
     progress(shown.summary);
     requests(shown);
@@ -519,6 +491,7 @@ function showRun(id) {
         const series = await ask(`/api/runs/${id}/resources`);
         if (view !== mine) return true;
         resources = series;
+        redraw();
         nodes(id, shown, resources);
         return over(shown);
       });

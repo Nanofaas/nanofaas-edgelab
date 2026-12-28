@@ -24,6 +24,23 @@ stops, the run ends at once and releases what it acquired. The run directory hol
 `--display console|tui|json|none` chooses what the terminal shows, and
 `--archive DIR` copies the finished run to a new directory and verifies it.
 
+## Design an experiment
+
+Create a ring of four edges and one cloud, or a grid of nine edges and one
+cloud. Open the graph and select a load window before deploying any machine.
+
+```bash
+uv run --locked edgelab bundle create bundles/ring-05 --vms 5
+uv run --locked edgelab bundle create bundles/grid-10 --vms 10 --topology grid
+uv run --locked edgelab web --root bundles
+```
+
+[Experiment bundles](docs/experiment-bundles.md) describes the Python definition,
+site placement, SSH tunnels, guest firewall rules and Sonata resources.
+`edgelab bundle run` binds the measured profile and timing artifacts between
+stages. The live graph shows the planned routes and observed request counts
+separately, along with CPU, memory, response p95 and errors.
+
 ## Watching a run
 
 ```bash

@@ -40,6 +40,7 @@ from sonata_engine import Resource, TaskInputs, Workflow
 from sonata_tasks.compensation import compensated_resource
 from sonata_tasks.execution.bindings import RoleBoundCommandTaskExecutor
 
+from edgelab.bundles import Guest
 from edgelab.config import OneShotEnvironment, OneShotScenario
 from edgelab.config.settings import (
     SCIENTIFIC_CONTROL_PLANE_CPUS,
@@ -102,6 +103,8 @@ class OneShotTopology:
         default_factory=dict
     )
 
+    network_resources: tuple[Resource[Any], ...] = ()
+
     def distribution_of(self, node_id: str) -> Resource[RecipeDistribution]:
         """Return the pinned distribution a node's functions run from."""
         return self.node_distributions.get(node_id, self.distribution)
@@ -112,6 +115,7 @@ class OneShotTopology:
         return (
             *self.resources.vms,
             self.resources.generator,
+            *self.network_resources,
             *self.endpoints.values(),
             *self.probes.values(),
             self.distribution,
@@ -658,6 +662,7 @@ def add_one_shot_platforms(
     run_dir = run_dir.resolve()
     run_dir.mkdir(parents=True, exist_ok=True)
     graph = validate_neighbor_graph(settings)
+    environment.network.check({n.id for n in settings.nodes}, environment.placement)
     resources = build_one_shot_resources(
         settings, environment, repo_root=repo_root, run_dir=run_dir
     )
@@ -1013,6 +1018,19 @@ def add_one_shot_platforms(
         ),
         node_functions,
         graph,
+        network_resources=environment.network.attach(
+            {
+                name: Guest(
+                    name,
+                    node.config.kind,
+                    lambda node=node: node.live_vm().host,
+                    node.command,
+                    environment.site_of(name),
+                )
+                for name, node in resources.nodes.items()
+            },
+            run_dir,
+        ),
         node_distributions={
             key: pinned_by_key[images_key(node)]
             for key, node in resources.nodes.items()

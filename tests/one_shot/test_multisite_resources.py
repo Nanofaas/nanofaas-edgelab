@@ -596,3 +596,16 @@ def test_control_socket_fits_even_with_long_macos_temp_directory(monkeypatch, tm
         assert socket_path.parent.stat().st_mode & 0o077 == 0
     finally:
         socket_path.unlink(missing_ok=True)
+
+
+def test_a_dry_topology_plan_does_not_read_an_operators_key(tmp_path):
+    from edgelab.one_shot.infrastructure import PLANNING
+
+    site = SITE.model_copy(update={"vm_ssh_key": str(tmp_path / "not-installed")})
+    token = PLANNING.set(True)
+    try:
+        assert sites.SiteVmOrchestrator(tmp_path, site).site == site
+    finally:
+        PLANNING.reset(token)
+    with pytest.raises(FileNotFoundError):
+        sites.SiteVmOrchestrator(tmp_path, site)

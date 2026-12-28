@@ -55,7 +55,7 @@ def test_each_command_keeps_the_options_of_its_script(monkeypatch, command):
 
 
 def test_the_other_commands_are_the_known_ones():
-    assert set(app.COMMANDS) == {*RECORDED, "plan", "run", "web"}
+    assert set(app.COMMANDS) == {*RECORDED, "plan", "run", "web", "bundle"}
 
 
 @pytest.mark.parametrize(

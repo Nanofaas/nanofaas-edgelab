@@ -294,3 +294,17 @@ def test_an_unexpected_file_gets_an_answer_with_the_reason(server, oracle_run):
     answer = get(server, address(server, oracle_run))
     assert answer.status == 500
     assert b"TypeError" in answer.body
+
+
+def test_run_exposes_idle_peers_and_live_measurements(oracle_run):
+    from edgelab.web.server import Experiments
+
+    (oracle_run / "report.json").unlink()
+    manifest = oracle_run / "manifest.json"
+    data = json.loads(manifest.read_text())
+    data["parameters"]["peerGraph"] = {"edge-1": ["edge-5"], "edge-5": ["edge-1"]}
+    manifest.write_text(json.dumps(data))
+    shown = Experiments(oracle_run.parent).run(oracle_run)
+    assert shown["peerGraph"]["edge-1"] == ["edge-5"]
+    assert shown["observed"]["nodes"]
+    assert shown["windows"] == []

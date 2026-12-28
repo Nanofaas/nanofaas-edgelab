@@ -6,6 +6,11 @@ import sys
 from importlib import import_module
 
 COMMANDS = {
+    "bundle": (
+        "edgelab.commands.bundle",
+        "main",
+        "create or run a topology and workload",
+    ),
     "plan": ("edgelab.commands.run", "plan", "print the steps of a scenario"),
     "run": ("edgelab.commands.run", "run", "run a scenario and write its evidence"),
     "web": ("edgelab.web.server", "main", "follow and compare runs in a browser"),

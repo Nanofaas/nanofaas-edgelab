@@ -8,6 +8,8 @@ from typing import Any, Literal
 from nanolab.api import EnvironmentConfig
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from edgelab.bundles import Network
+
 
 class MultipassSite(BaseModel):
     """A remote Multipass host that one-shot nodes can be placed on.
@@ -89,6 +91,17 @@ class OneShotEnvironment(EnvironmentConfig):
     on Azure instead of the local Multipass daemon. Without them every node
     stays local.
     """
+
+    network: Network = Field(default_factory=Network)
+
+    def public_network(self) -> dict[str, Any]:
+        """Describe logical placement without exposing SSH destinations or keys."""
+        return {
+            "generator": self.network.generator.model_dump(),
+            "firewall": [rule.model_dump() for rule in self.network.firewall],
+            "tunnels": [name for name, site in self.sites.items() if site.tunnel],
+            "placement": self.placement,
+        }
 
     provisioning: Literal["direct", "opentofu"] = "direct"
     opentofu: OpenTofuConfig = Field(default_factory=OpenTofuConfig)

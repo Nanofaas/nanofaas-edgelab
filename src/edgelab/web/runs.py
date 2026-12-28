@@ -16,7 +16,8 @@ from edgelab.one_shot.recording import latest_manifest
 # Three of the supervisor's 5 s heartbeats.
 SILENCE = timedelta(seconds=15)
 DEPTH = 3
-MARKERS = ("status.json", "result.json", "manifest.json")
+BUNDLE = "edgelab-bundle.json"
+MARKERS = ("status.json", "result.json", "manifest.json", BUNDLE)
 STATES = ("running", "cleanup", "archiving", "completed", "failed")
 LIFECYCLES = {"starting": "running"} | {name: name for name in STATES}
 # Evidence takes hundreds of megabytes; its canonical form ends with the verdict.
@@ -149,6 +150,7 @@ def summarize(path: Path, now: datetime) -> dict[str, Any]:
     repetition = manifest_path.parent if manifest_path else path
     repeated = repetition != path
     parameters = manifest.get("parameters") or {}
+    preview = not status and not manifest and (path / BUNDLE).is_file()
     observation = status.get("observation") or {}
     signal = _time(status.get("atUtc"))
     if status and signal is None:
@@ -168,12 +170,12 @@ def summarize(path: Path, now: datetime) -> dict[str, Any]:
     validity, violations = _validity(path, problems)
     return {
         "name": path.name,
-        "workflow": _workflow(path),
+        "workflow": "bundle" if preview else _workflow(path),
         "mode": manifest.get("mode") or observation.get("mode"),
         # Mode, plan and counts are those of one repetition, the latest.
         "repetition": repetition.name if repeated else None,
         "repetitions": len(list(path.glob("rep-*-*/manifest.json"))) if repeated else 0,
-        "lifecycle": lifecycle,
+        "lifecycle": "preview" if preview else lifecycle,
         "phase": observation.get("phase") or status.get("phase"),
         "epoch": observation.get("epoch"),
         "epochCount": epoch_count,

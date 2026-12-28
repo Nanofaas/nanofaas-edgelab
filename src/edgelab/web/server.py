@@ -6,6 +6,7 @@ import os
 import re
 import resource
 import shutil
+import sys
 from collections import deque
 from datetime import UTC, datetime
 from functools import partial
@@ -19,13 +20,14 @@ from urllib.parse import parse_qs
 from edgelab.one_shot.recording import latest_manifest
 from edgelab.web.logs import UnknownNodeError, log_lines
 from edgelab.web.resources import node_series
-from edgelab.web.runs import find_runs, read_document, summarize
+from edgelab.web.runs import BUNDLE, find_runs, read_document, summarize
 from edgelab.web.tail import JsonlTail
 from edgelab.web.traffic import Requests, final_counts, planned
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {
     "index.html": "text/html; charset=utf-8",
+    "network.js": "text/javascript; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
     "plotly.js": "text/javascript; charset=utf-8",
@@ -61,11 +63,13 @@ class OpenRun:
         """Count the damaged rows, which the plan and the counts leave out."""
         return self._skipped + self._epochs.rejected + self.requests.skipped
 
-    def follow(self, flow_quantum: float, *, settled: bool) -> bool:
+    def follow(
+        self, flow_quantum: float, *, settled: bool, cloud: str = "cloud"
+    ) -> bool:
         """Read what is new, a bounded piece; tell whether more is waiting."""
         for row in self._epochs.read():
             try:
-                self.epochs.append(planned(row, flow_quantum))
+                self.epochs.append(planned(row, flow_quantum, cloud=cloud))
             except (AttributeError, KeyError, TypeError):
                 self._skipped += 1
         if settled:  # the report replaces hundreds of megabytes of rows
@@ -112,13 +116,31 @@ class Experiments:
         manifest_path = latest_manifest(path)
         manifest = read_document(manifest_path, []) if manifest_path else {}
         directory = manifest_path.parent if manifest_path else path
+        if not manifest:
+            design = read_document(path / BUNDLE, []) or read_document(
+                path / "topology.json", []
+            )
+            if design:
+                manifest = {
+                    "nodes": [node["id"] for node in design["nodes"]],
+                    "parameters": design,
+                }
         settled = final_counts(directory)
         run = self._open.pop(directory, None) or OpenRun(directory)
         self._open[directory] = run  # the most recent is last
         while len(self._open) > OPEN_RUNS:
             del self._open[next(iter(self._open))]
         behind = run.follow(
-            manifest.get("flow_quantum", 0), settled=settled is not None
+            manifest.get("flow_quantum", 0),
+            settled=settled is not None,
+            cloud=next(
+                (
+                    node["id"]
+                    for node in (manifest.get("parameters") or {}).get("nodes", [])
+                    if node.get("kind") == "cloud"
+                ),
+                "cloud",
+            ),
         )
         return run, manifest, settled, behind
 
@@ -150,13 +172,17 @@ class Experiments:
         with self._lock:
             run, manifest, settled, behind = self._follow(path)
             events = self._recent_events(path)
+            observed = run.requests.window() if settled is None else None
+            provisional = (
+                run.requests.totals()
+                if settled is None and (run.path / "generator.jsonl").exists()
+                else None
+            )
+        parameters = manifest.get("parameters") or {}
         described = {
             node.get("id"): node
             for node in (manifest.get("parameters") or {}).get("nodes") or []
         }
-        # Before the first row the counts are unknown, not zero.
-        recorded = settled is None and (run.path / "generator.jsonl").exists()
-        provisional = run.requests.totals() if recorded else None
         return {
             "summary": self._summary(path),
             "manifest": {
@@ -178,6 +204,12 @@ class Experiments:
                 }
                 for name in manifest.get("nodes", [])
             ],
+            "peerGraph": parameters.get("peerGraph") or {},
+            "network": parameters.get("network")
+            if isinstance(parameters.get("network"), dict)
+            else read_document(path / "topology.json", []).get("network", {}),
+            "windows": parameters.get("windows") or [],
+            "observed": observed,
             "plan": run.epochs[-1] if run.epochs else None,
             "requests": {"settled": settled, "provisional": provisional},
             "events": events,
@@ -361,13 +393,17 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"no such folder: {options.root}")
     os.nice(10)
     if options.cpus:
+        if not hasattr(os, "sched_setaffinity"):
+            parser.error("--cpus requires a host with CPU affinity support")
         try:
             os.sched_setaffinity(0, options.cpus)
         except OSError as error:
             parser.error(f"--cpus: {error}")
     _, most = resource.getrlimit(resource.RLIMIT_DATA)
     limit = MEMORY_BYTES if most < 0 else min(MEMORY_BYTES, most)
-    resource.setrlimit(resource.RLIMIT_DATA, (limit, most))
+    # Darwin reports an infinite hard limit but rejects setting the data limit.
+    if sys.platform != "darwin":
+        resource.setrlimit(resource.RLIMIT_DATA, (limit, most))
     try:
         server = create_server(options.root, options.port)
     except OSError as error:

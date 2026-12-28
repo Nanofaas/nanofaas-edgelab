@@ -135,3 +135,50 @@ def test_final_counts_come_from_the_report_without_loading_it(oracle_run):
         "censored": 6999,
     }
     assert final_counts(oracle_run.parent) is None
+
+
+def test_window_counts_arrivals_and_only_reported_routes():
+    requests = Requests()
+    requests.add(
+        [
+            request("emitted", epoch=-1, emittedAt=200),
+            request("emitted", emittedAt=82),
+            request("emitted", emittedAt=100),
+            request(
+                "result", emittedAt=100, finishedAt=100.25, executionNode="edge-2", **OK
+            ),
+            request("result", emittedAt=100, finishedAt=100.125, **OK),
+            request("result", emittedAt=100, finishedAt=100.5, statusCode=429),
+        ]
+    )
+    window = requests.window()
+    assert window is not None
+    assert window["nodes"]["edge-1"] == {
+        "sent": 1,
+        "answered": 3,
+        "failed": 1,
+        "p95Ms": 500,
+    }
+    assert window["links"] == [{"source": "edge-1", "target": "edge-2", "count": 1}]
+    assert window["unplaced"] == 1
+    assert window["seconds"] == 10
+    requests.add([request("emitted", origin="edge-2", emittedAt=110)])
+    current = requests.window()
+    assert current is not None
+    assert current["links"] == []
+    assert "edge-1" not in current["nodes"]
+
+
+def test_a_rate_is_not_invented_for_missing_timestamps():
+    requests = Requests()
+    requests.add([request("emitted"), request("result", **OK)])
+    assert requests.window() is None
+
+
+def test_named_cloud_receives_the_planned_flow(epoch_row):
+    functions = epoch_row["nodes"]["edge-1"]["result"]["plan"]["functions"]
+    functions["one-shot-sort"]["cloudRate"] = 3.5
+    assert any(
+        link["target"] == "regional" and link["rate"] == 3.5
+        for link in planned(epoch_row, 0.05, cloud="regional")["links"]
+    )

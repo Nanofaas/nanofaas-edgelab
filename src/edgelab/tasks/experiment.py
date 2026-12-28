@@ -476,6 +476,8 @@ class FreezeManifestTask(Task[CampaignManifest]):
                 .read_text()
                 .strip(),
             }
+        if graph := getattr(self.topology, "neighbor_graph", None):
+            parameters["peerGraph"] = graph
         if isinstance(self.profile, CalibrationProfiles):
             parameters["nodeFunctions"] = {
                 node: {
@@ -491,7 +493,6 @@ class FreezeManifestTask(Task[CampaignManifest]):
             if concurrent:
                 parameters["concurrentCapacities"] = self.profile.concurrent_capacities
                 parameters["staticReplicaVectors"] = static
-            parameters["peerGraph"] = self.topology.neighbor_graph
             parameters["phaseIds"] = self.trace.phase_ids
             parameters["nodeRoles"] = self.trace.node_roles
             parameters["requestedWindows"] = self.trace.requested_windows

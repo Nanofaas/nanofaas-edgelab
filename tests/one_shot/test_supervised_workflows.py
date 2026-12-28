@@ -209,3 +209,17 @@ def test_the_status_names_the_metric_and_log_services_while_they_run(tmp_path):
     nothing = {"prometheus": None, "loki": None}
     assert seen == [nothing, {"prometheus": "http://127.0.0.1:9090", "loki": None}]
     assert read(tmp_path)["endpoints"] == nothing
+
+
+def test_the_page_knows_the_graph_before_the_first_epoch(tmp_path, start):
+    from edgelab.web.server import Experiments
+
+    go, _ = start
+
+    def watch():
+        data = Experiments(tmp_path).run(tmp_path / "run")
+        assert data["peerGraph"] == {"edge-0": ["edge-1"], "edge-1": ["edge-0"]}
+        assert [node["id"] for node in data["nodes"]] == ["edge-0", "edge-1", "cloud"]
+        assert data["plan"] is None
+
+    go("calibration", watch)
