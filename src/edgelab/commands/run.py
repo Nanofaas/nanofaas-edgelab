@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import runpy
 import sys
 from collections.abc import Generator
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from nanolab.api import (
@@ -27,6 +29,7 @@ from sonata_engine import (
 )
 from sonata_engine.workflow.context import bind_workflow_sink
 
+from edgelab.bundles import Extension
 from edgelab.config import OneShotEnvironment, OneShotScenario
 from edgelab.config.inputs import load_environment, load_scenario
 from edgelab.one_shot.report import render_campaign
@@ -34,6 +37,7 @@ from edgelab.one_shot.supervision import (
     CampaignInterruptedError,
     CampaignSupervision,
 )
+from edgelab.one_shot.topology import validate_neighbor_graph
 from edgelab.one_shot.views import select_presentation
 from edgelab.plans import build_workflow
 
@@ -62,6 +66,9 @@ def _parse(
     parser.add_argument("scenario", type=Path, help="preset name or file")
     parser.add_argument("--environment", type=Path, help="preset name or file")
     parser.add_argument("--run-dir", type=Path)
+    parser.add_argument(
+        "--resources", type=Path, help="trusted Python resource definition"
+    )
     parser.add_argument("--only")
     parser.add_argument("--from", dest="start")
     parser.add_argument("--until")
@@ -80,6 +87,16 @@ def _build(
 ) -> tuple[OneShotScenario, OneShotEnvironment, Workflow, Selection]:
     scenario = load_scenario(options.scenario)
     environment = load_environment(options.environment)
+    if environment.network.extension_sha256 and not options.resources:
+        raise ValueError("pass --resources with the trusted Python definition")
+    if options.resources:
+        digest = hashlib.sha256(options.resources.read_bytes()).hexdigest()
+        if digest != environment.network.extension_sha256:
+            raise ValueError("resource definition differs from the original bundle")
+        factory = runpy.run_path(str(options.resources)).get("resources")
+        if not callable(factory):
+            raise ValueError("expected resources(context)")
+        environment.network.bind(cast(Extension, factory))
     if environment.provider != "multipass":
         raise ValueError(
             f"{scenario.workflow} requires a multipass environment, "
@@ -181,6 +198,13 @@ def run(argv: list[str]) -> None:
         record("passed", None)
 
     run_dir.mkdir(parents=True, exist_ok=True)
+    if settings := scenario.one_shot:
+        topology = {
+            "network": environment.public_network(),
+            "nodes": [node.model_dump(by_alias=True) for node in settings.nodes],
+            "peerGraph": validate_neighbor_graph(settings),
+        }
+        (run_dir / "topology.json").write_text(json.dumps(topology))
     try:
         supervision.run(execute)
     except CampaignInterruptedError as error:

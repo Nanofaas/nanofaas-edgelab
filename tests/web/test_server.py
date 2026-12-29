@@ -135,7 +135,14 @@ def test_the_page_and_its_parts_are_served(server):
     )
     assert page.headers["Cache-Control"] == "no-store"
     assert page.headers["X-Content-Type-Options"] == "nosniff"
-    for name in ("app.js", "style.css", "plotly.js"):
+    for theme in ("midnight", "atlas", "pulsar"):
+        assert f'value="{theme}"' in page.body.decode()
+        assert f'href="/static/{theme}.css"' in page.body.decode()
+        sheet = get(server, f"/static/{theme}.css")
+        assert sheet.status == 200
+        assert sheet.headers["Content-Type"] == "text/css; charset=utf-8"
+        assert b"--plane:" in sheet.body
+    for name in ("app.js", "network.js", "timeline.js", "style.css", "plotly.js"):
         assert get(server, f"/static/{name}").status == 200
 
 
@@ -294,3 +301,144 @@ def test_an_unexpected_file_gets_an_answer_with_the_reason(server, oracle_run):
     answer = get(server, address(server, oracle_run))
     assert answer.status == 500
     assert b"TypeError" in answer.body
+
+
+def test_run_exposes_idle_peers_and_live_measurements(oracle_run):
+    from edgelab.web.server import Experiments
+
+    (oracle_run / "report.json").unlink()
+    manifest = oracle_run / "manifest.json"
+    data = json.loads(manifest.read_text())
+    data["parameters"]["peerGraph"] = {"edge-1": ["edge-5"], "edge-5": ["edge-1"]}
+    manifest.write_text(json.dumps(data))
+    shown = Experiments(oracle_run.parent).run(oracle_run)
+    assert shown["peerGraph"]["edge-1"] == ["edge-5"]
+    assert shown["observed"]["nodes"]
+    assert shown["windows"] == []
+
+
+def test_replacing_generator_and_truncating_epochs_resets_their_totals(
+    server, oracle_run
+):
+    (oracle_run / "report.json").unlink()
+    path = address(server, oracle_run)
+    before = get(server, path).json()
+    generator = oracle_run / "generator.jsonl"
+    replacement = oracle_run / "new.jsonl"
+    replacement.write_bytes(generator.read_bytes())
+    replacement.replace(generator)
+    epochs = oracle_run / "epochs.jsonl"
+    epochs.write_text(epochs.read_text().splitlines()[0] + "\n")
+    after = get(server, path).json()
+    assert after["requests"] == before["requests"]
+    assert [plan["epoch"] for plan in get(server, path + "/epochs").json()] == [0]
+
+
+def test_resource_samples_identify_their_repetition(server, oracle_run):
+    path = address(server, oracle_run)
+    rep = oracle_run / "rep-1-test"
+    rep.mkdir()
+    (oracle_run / "manifest.json").rename(rep / "manifest.json")
+    assert get(server, path).json()["summary"]["repetition"] == rep.name
+    assert get(server, path + "/resources").json()["repetition"] == rep.name
+    assert get(server, path + "/logs?node=edge-1").json()["repetition"] == rep.name
+
+
+def test_timeline_aligns_emissions_and_queue_scrapes_even_after_settlement(
+    server, oracle_run
+):
+    manifest = json.loads((oracle_run / "manifest.json").read_text())
+    manifest.update(anchor="2026-01-01T00:00:00+00:00", period_seconds=10)
+    manifest["parameters"]["logicalSchedule"].update(
+        anchorMonotonicSeconds=50, epochCount=3
+    )
+    (oracle_run / "manifest.json").write_text(json.dumps(manifest))
+    url = address(server, oracle_run, "/timeline")
+    generator = oracle_run / "generator.jsonl"
+
+    def event(seconds, function="f", epoch=0, kind="emitted"):
+        row = {
+            "event": kind,
+            "origin": "edge-1",
+            "function": function,
+            "epoch": epoch,
+            "emittedAt": 1767225600 + seconds,
+        }
+        return json.dumps({"msg": json.dumps(row)}) + "\n"
+
+    generator.write_text(
+        event(1, epoch=-1)
+        + event(1)
+        + event(3)
+        + event(5, "g")
+        + event(7, kind="result")
+        + event(10)
+        + event(30)
+    )
+    queues = oracle_run / "queue-samples-edge-1.jsonl"
+
+    def sample(seconds, value):
+        return (
+            json.dumps(
+                {
+                    "startedMonotonicSeconds": 50 + seconds,
+                    "measurementComplete": value is not None,
+                    "samples": [
+                        {
+                            "name": "sync_queue_depth",
+                            "labels": {"function": fn},
+                            "value": value,
+                        }
+                        for fn in ("", "f")
+                    ],
+                }
+            )
+            + "\n"
+        )
+
+    queues.write_text(
+        sample(-1, 40)
+        + sample(1, 2)
+        + sample(3, 6)
+        + sample(4, None)
+        + sample(20, 0)
+        + sample(31, 35)
+    )
+    shown = get(server, url).json()
+    assert shown["period"] == 10
+    assert shown["load"] == [
+        [0, "edge-1", "f", 2],
+        [0, "edge-1", "g", 1],
+        [1, "edge-1", "f", 1],
+    ]
+    assert shown["queues"] == [
+        [0, "edge-1", "", 2, 4, 2],
+        [0, "edge-1", "f", 2, 4, 2],
+        [2, "edge-1", "", 1, 0, 0],
+        [2, "edge-1", "f", 1, 0, 0],
+    ]
+    assert get(server, url).json() == shown
+    append(generator, event(16))
+    assert get(server, url).json()["load"][-1][-1] == 2
+    queues.write_text(sample(1, 7))
+    assert get(server, url).json()["queues"][0] == [0, "edge-1", "", 1, 7, 0]
+
+
+def test_timeline_reads_wall_clock_queues_and_isolates_repetitions(server, oracle_run):
+    url = address(server, oracle_run, "/timeline")
+    rep = oracle_run / "rep-1-test"
+    rep.mkdir()
+    (oracle_run / "manifest.json").rename(rep / "manifest.json")
+    sample = {
+        "atUtc": "2026-10-27T14:27:02+00:00",
+        "samples": [
+            {"name": "sync_queue_depth", "labels": {"function": "g"}, "value": 3},
+            {"name": "sync_queue_depth", "labels": {"function": "f"}, "value": None},
+            {"name": "sync_queue_wait", "labels": {}, "value": 1},
+        ],
+    }
+    (rep / "queue-samples-cloud.jsonl").write_text(json.dumps(sample) + "\n")
+    shown = get(server, url).json()
+    assert shown["repetition"] == rep.name
+    assert shown["load"] == []
+    assert shown["queues"] == [[1, "cloud", "g", 1, 3, 0]]

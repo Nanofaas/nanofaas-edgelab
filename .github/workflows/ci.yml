@@ -42,11 +42,12 @@ jobs:
           uv lock --check
           uv sync --locked
 
-      # The k6 tests run the collection's one-shot.js and skip without it.
+      # The k6 tests need the pinned script. Only deployment needs Galaxy dependencies.
       - name: Install the pinned workbench collection
-        run: >-
-          uv run --locked ansible-galaxy collection install
-          -r src/edgelab/assets/ansible/requirements.yml -p .ansible/collections
+        run: |
+          uv run --locked ansible-galaxy collection install --no-deps \
+            -r src/edgelab/assets/ansible/requirements.yml -p .ansible/collections
+          test -s .ansible/collections/ansible_collections/nanofaas/workbench/roles/loadgen/files/scripts/one-shot.js
 
       - name: Run the tests that need no NanoFaaS checkout
         run: uv run --locked bash scripts/test-pure.sh

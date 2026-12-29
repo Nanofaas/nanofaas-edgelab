@@ -210,9 +210,13 @@ class SiteVmOrchestrator(VmOrchestrator):
                 cmd=site.multipass, backend=SiteCommandBackend(site)
             ),
         )
+        from edgelab.one_shot.infrastructure import PLANNING
+
         self.site = site
         key = Path(site.vm_ssh_key).expanduser()
-        self._ssh_public_key = key.with_suffix(".pub").read_text().strip()
+        self._ssh_public_key = (
+            None if PLANNING.get() else key.with_suffix(".pub").read_text().strip()
+        )
         self._private_key_path = key
 
     def _ssh_options(self) -> list[str]:

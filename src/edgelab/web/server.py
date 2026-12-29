@@ -6,6 +6,7 @@ import os
 import re
 import resource
 import shutil
+import sys
 from collections import deque
 from datetime import UTC, datetime
 from functools import partial
@@ -19,21 +20,29 @@ from urllib.parse import parse_qs
 from edgelab.one_shot.recording import latest_manifest
 from edgelab.web.logs import UnknownNodeError, log_lines
 from edgelab.web.resources import node_series
-from edgelab.web.runs import find_runs, read_document, summarize
+from edgelab.web.runs import BUNDLE, find_runs, read_document, summarize
 from edgelab.web.tail import JsonlTail
+from edgelab.web.timeline import Timeline
 from edgelab.web.traffic import Requests, final_counts, planned
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {
     "index.html": "text/html; charset=utf-8",
+    "network.js": "text/javascript; charset=utf-8",
+    "timeline.js": "text/javascript; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
+    "midnight.css": "text/css; charset=utf-8",
+    "atlas.css": "text/css; charset=utf-8",
+    "pulsar.css": "text/css; charset=utf-8",
     "plotly.js": "text/javascript; charset=utf-8",
 }
 PAGE_POLICY = (
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
 )
-RUN = re.compile(r"/api/runs/([0-9a-f]{12})(?:/(epochs|resources|logs|report))?")
+RUN = re.compile(
+    r"/api/runs/([0-9a-f]{12})(?:/(epochs|timeline|resources|logs|report))?"
+)
 EVENTS = 50
 OPEN_RUNS = 4
 MEMORY_BYTES = 1024**3
@@ -51,7 +60,7 @@ class OpenRun:
         self.path = path
         self.epochs: list[dict[str, Any]] = []
         self.requests = Requests()
-        self.events: deque[dict[str, Any]] = deque(maxlen=EVENTS)
+        self.timeline = Timeline(path)
         self._epochs = JsonlTail(path / "epochs.jsonl")
         self._requests = JsonlTail(path / "generator.jsonl")
         self._skipped = 0
@@ -59,18 +68,32 @@ class OpenRun:
     @property
     def skipped(self) -> int:
         """Count the damaged rows, which the plan and the counts leave out."""
-        return self._skipped + self._epochs.rejected + self.requests.skipped
+        return (
+            self._skipped
+            + self._epochs.rejected
+            + self._requests.rejected
+            + self.requests.skipped
+        )
 
-    def follow(self, flow_quantum: float, *, settled: bool) -> bool:
+    def follow(
+        self, flow_quantum: float, *, settled: bool, cloud: str = "cloud"
+    ) -> bool:
         """Read what is new, a bounded piece; tell whether more is waiting."""
-        for row in self._epochs.read():
+        epochs = self._epochs.read()
+        if self._epochs.restarted:
+            self.epochs.clear()
+            self._skipped = 0
+        for row in epochs:
             try:
-                self.epochs.append(planned(row, flow_quantum))
+                self.epochs.append(planned(row, flow_quantum, cloud=cloud))
             except (AttributeError, KeyError, TypeError):
                 self._skipped += 1
         if settled:  # the report replaces hundreds of megabytes of rows
             return self._epochs.behind
-        self.requests.add(self._requests.read())
+        requests = self._requests.read()
+        if self._requests.restarted:
+            self.requests = Requests()
+        self.requests.add(requests)
         return self._epochs.behind or self._requests.behind
 
 
@@ -90,9 +113,9 @@ class Experiments:
             {"id": run.id, **self._summary(run.path)} for run in find_runs(self.root)
         ]
 
-    def _summary(self, path: Path) -> dict[str, Any]:
+    def _summary(self, path: Path, directory: Path | None = None) -> dict[str, Any]:
         try:
-            return summarize(path, datetime.now(UTC))
+            return summarize(path, datetime.now(UTC), directory=directory)
         except (AttributeError, KeyError, TypeError, ValueError, OSError) as error:
             return {
                 "name": path.name,
@@ -108,17 +131,39 @@ class Experiments:
                 return run.path
         raise NotListedError
 
+    def _reader(self, directory: Path) -> OpenRun:
+        run = self._open.pop(directory, None) or OpenRun(directory)
+        self._open[directory] = run
+        while len(self._open) > OPEN_RUNS:
+            del self._open[next(iter(self._open))]
+        return run
+
     def _follow(self, path: Path) -> tuple[OpenRun, dict[str, Any], Any, bool]:
         manifest_path = latest_manifest(path)
         manifest = read_document(manifest_path, []) if manifest_path else {}
         directory = manifest_path.parent if manifest_path else path
+        if not manifest:
+            design = read_document(path / BUNDLE, []) or read_document(
+                path / "topology.json", []
+            )
+            if design:
+                manifest = {
+                    "nodes": [node["id"] for node in design["nodes"]],
+                    "parameters": design,
+                }
         settled = final_counts(directory)
-        run = self._open.pop(directory, None) or OpenRun(directory)
-        self._open[directory] = run  # the most recent is last
-        while len(self._open) > OPEN_RUNS:
-            del self._open[next(iter(self._open))]
+        run = self._reader(directory)
         behind = run.follow(
-            manifest.get("flow_quantum", 0), settled=settled is not None
+            manifest.get("flow_quantum", 0),
+            settled=settled is not None,
+            cloud=next(
+                (
+                    node["id"]
+                    for node in (manifest.get("parameters") or {}).get("nodes", [])
+                    if node.get("kind") == "cloud"
+                ),
+                "cloud",
+            ),
         )
         return run, manifest, settled, behind
 
@@ -150,15 +195,21 @@ class Experiments:
         with self._lock:
             run, manifest, settled, behind = self._follow(path)
             events = self._recent_events(path)
+            observed = run.requests.window() if settled is None else None
+            provisional = (
+                run.requests.totals()
+                if settled is None and (run.path / "generator.jsonl").exists()
+                else None
+            )
+            plan = run.epochs[-1] if run.epochs else None
+            skipped = run.skipped
+        parameters = manifest.get("parameters") or {}
         described = {
             node.get("id"): node
             for node in (manifest.get("parameters") or {}).get("nodes") or []
         }
-        # Before the first row the counts are unknown, not zero.
-        recorded = settled is None and (run.path / "generator.jsonl").exists()
-        provisional = run.requests.totals() if recorded else None
         return {
-            "summary": self._summary(path),
+            "summary": self._summary(path, run.path),
             "manifest": {
                 name: manifest.get(name)
                 for name in (
@@ -178,17 +229,35 @@ class Experiments:
                 }
                 for name in manifest.get("nodes", [])
             ],
-            "plan": run.epochs[-1] if run.epochs else None,
+            "peerGraph": parameters.get("peerGraph") or {},
+            "network": parameters.get("network")
+            if isinstance(parameters.get("network"), dict)
+            else read_document(path / "topology.json", []).get("network", {}),
+            "windows": parameters.get("windows") or [],
+            "observed": observed,
+            "plan": plan,
             "requests": {"settled": settled, "provisional": provisional},
             "events": events,
             "behind": behind,
-            "skipped": run.skipped,
+            "skipped": skipped,
         }
 
     def epochs(self, path: Path) -> list[dict[str, Any]]:
         """Return the plans of every interval read so far."""
         with self._lock:
             return list(self._follow(path)[0].epochs)
+
+    def timeline(self, path: Path) -> dict[str, Any]:
+        """Read archived or live series without blocking the network panel."""
+        manifest = latest_manifest(path)
+        directory = manifest.parent if manifest else path
+        with self._lock:
+            timeline = self._reader(directory).timeline
+        data = timeline.read(
+            read_document(directory / "manifest.json", []),
+            datetime.now(UTC).timestamp(),
+        )
+        return data | {"repetition": directory.name if directory != path else None}
 
     def _live(self, path: Path) -> tuple[bool, dict[str, Any]]:
         status = read_document(path / "status.json", [])
@@ -211,7 +280,10 @@ class Experiments:
             else {key: series[key] for key in ("cpu", "memory")}
             for name, series in shown["nodes"].items()
         }
-        return shown | {"nodes": nodes}
+        repetition = (
+            manifest.parent.name if manifest and manifest.parent != path else None
+        )
+        return shown | {"nodes": nodes, "repetition": repetition}
 
     def logs(self, path: Path, node: str | None) -> dict[str, Any]:
         """Return one node's newest lines."""
@@ -277,6 +349,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(self.experiments.run(run))
         elif part == "epochs":
             self._json(self.experiments.epochs(run))
+        elif part == "timeline":
+            self._json(self.experiments.timeline(run))
         elif part == "resources":
             self._json(self.experiments.resources(run, query.get("node")))
         elif part == "logs":
@@ -361,13 +435,17 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(f"no such folder: {options.root}")
     os.nice(10)
     if options.cpus:
+        if not hasattr(os, "sched_setaffinity"):
+            parser.error("--cpus requires a host with CPU affinity support")
         try:
             os.sched_setaffinity(0, options.cpus)
         except OSError as error:
             parser.error(f"--cpus: {error}")
     _, most = resource.getrlimit(resource.RLIMIT_DATA)
     limit = MEMORY_BYTES if most < 0 else min(MEMORY_BYTES, most)
-    resource.setrlimit(resource.RLIMIT_DATA, (limit, most))
+    # Darwin reports an infinite hard limit but rejects setting the data limit.
+    if sys.platform != "darwin":
+        resource.setrlimit(resource.RLIMIT_DATA, (limit, most))
     try:
         server = create_server(options.root, options.port)
     except OSError as error:

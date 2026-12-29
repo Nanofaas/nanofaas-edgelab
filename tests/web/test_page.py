@@ -4,11 +4,15 @@ import re
 from pathlib import Path
 
 STATIC = Path(__file__).parents[2] / "src/edgelab/web/static"
-APP_JS, INDEX, CSS = (STATIC / n for n in ("app.js", "index.html", "style.css"))
+INDEX = STATIC / "index.html"
+
+
+def scripts():
+    return "\n".join(path.read_text() for path in STATIC.glob("*.js"))
 
 
 def test_the_page_never_builds_html_from_data():
-    source = APP_JS.read_text()
+    source = scripts()
     assert len(source) > 1000
     assert not re.search(
         r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(", source
@@ -16,7 +20,11 @@ def test_the_page_never_builds_html_from_data():
 
 
 def test_the_page_needs_no_other_host():
-    sources = INDEX.read_text() + APP_JS.read_text() + CSS.read_text()
+    sources = (
+        INDEX.read_text()
+        + scripts()
+        + "".join(path.read_text() for path in STATIC.glob("*.css"))
+    )
     assert not re.search(r"https?://(?!www\.w3\.org)", sources)
 
 

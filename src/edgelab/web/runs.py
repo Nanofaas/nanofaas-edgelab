@@ -16,6 +16,7 @@ from edgelab.one_shot.recording import latest_manifest
 # Three of the supervisor's 5 s heartbeats.
 SILENCE = timedelta(seconds=15)
 DEPTH = 3
+BUNDLE = "edgelab-bundle.json"
 MARKERS = ("status.json", "result.json", "manifest.json")
 STATES = ("running", "cleanup", "archiving", "completed", "failed")
 LIFECYCLES = {"starting": "running"} | {name: name for name in STATES}
@@ -39,7 +40,10 @@ def find_runs(root: Path) -> list[RunRef]:
     def search(directory: Path, depth: int) -> Iterator[Path]:
         if depth and any((directory / name).is_file() for name in MARKERS):
             yield directory
-        elif depth < DEPTH:
+            return
+        if depth and (directory / BUNDLE).is_file():
+            yield directory
+        if depth < DEPTH:
             try:
                 children = sorted(os.scandir(directory), key=lambda entry: entry.name)
             except OSError:
@@ -140,15 +144,20 @@ def _validity(path: Path, problems: list[str]) -> tuple[str, list[str]]:
     return "valid", violations
 
 
-def summarize(path: Path, now: datetime) -> dict[str, Any]:
+def summarize(
+    path: Path, now: datetime, *, directory: Path | None = None
+) -> dict[str, Any]:
     """Describe a run as its files do; what is missing stays `None`."""
     problems: list[str] = []
     status = read_document(path / "status.json", problems)
-    manifest_path = latest_manifest(path)
-    manifest = read_document(manifest_path, problems) if manifest_path else {}
-    repetition = manifest_path.parent if manifest_path else path
+    if directory is None:
+        manifest_path = latest_manifest(path)
+        directory = manifest_path.parent if manifest_path else path
+    repetition = directory
+    manifest = read_document(repetition / "manifest.json", problems)
     repeated = repetition != path
     parameters = manifest.get("parameters") or {}
+    preview = not status and not manifest and (path / BUNDLE).is_file()
     observation = status.get("observation") or {}
     signal = _time(status.get("atUtc"))
     if status and signal is None:
@@ -168,12 +177,12 @@ def summarize(path: Path, now: datetime) -> dict[str, Any]:
     validity, violations = _validity(path, problems)
     return {
         "name": path.name,
-        "workflow": _workflow(path),
+        "workflow": "bundle" if preview else _workflow(path),
         "mode": manifest.get("mode") or observation.get("mode"),
         # Mode, plan and counts are those of one repetition, the latest.
         "repetition": repetition.name if repeated else None,
         "repetitions": len(list(path.glob("rep-*-*/manifest.json"))) if repeated else 0,
-        "lifecycle": lifecycle,
+        "lifecycle": "preview" if preview else lifecycle,
         "phase": observation.get("phase") or status.get("phase"),
         "epoch": observation.get("epoch"),
         "epochCount": epoch_count,
