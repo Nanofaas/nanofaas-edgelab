@@ -281,6 +281,20 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
     el("div",{class:"network-shell"},
       el("div",{class:"network-title"},
         el("h2",{},"Network",hint("  /  "+nodes.length+" VMs"+(siteCount?"  ·  "+siteCount+" sites":""))),
+        el("button",{id:"open-timeline",type:"button",onclick:async event=>{
+          const button=event.currentTarget;
+          let module;
+          try {
+            module = await import("./timeline.js");
+          } catch {
+            button.textContent="Timeline unavailable · Check connection or restart EdgeLab";
+            return;
+          }
+          if (!button.isConnected) return;
+          change("timeline",{node:focus?.id || "",fn:selected,panel:module.timelinePanel});
+          document.getElementById("return-map")?.focus({preventScroll:true});
+        }},svg("svg",{viewBox:"0 0 20 16",width:19,height:16,"aria-hidden":"true"},
+          path("M1 14h18M2 10l5-6 5 4 6-7","",{fill:"none",stroke:"currentColor","stroke-width":1.8})), "Timeline"),
         preview ? segment(data.windows.map((w,i)=>option("window",i,w.id,i===(state.window||0)))) :
           [segment(observed?option("layer","observed","Observed",layer==="observed"):null,
             plan?option("layer","plan","Plan",usingPlan):null),

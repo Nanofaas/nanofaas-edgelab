@@ -22,12 +22,14 @@ from edgelab.web.logs import UnknownNodeError, log_lines
 from edgelab.web.resources import node_series
 from edgelab.web.runs import BUNDLE, find_runs, read_document, summarize
 from edgelab.web.tail import JsonlTail
+from edgelab.web.timeline import Timeline
 from edgelab.web.traffic import Requests, final_counts, planned
 
 STATIC = Path(__file__).parent / "static"
 TYPES = {
     "index.html": "text/html; charset=utf-8",
     "network.js": "text/javascript; charset=utf-8",
+    "timeline.js": "text/javascript; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
     "midnight.css": "text/css; charset=utf-8",
@@ -38,7 +40,9 @@ TYPES = {
 PAGE_POLICY = (
     "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
 )
-RUN = re.compile(r"/api/runs/([0-9a-f]{12})(?:/(epochs|resources|logs|report))?")
+RUN = re.compile(
+    r"/api/runs/([0-9a-f]{12})(?:/(epochs|timeline|resources|logs|report))?"
+)
 EVENTS = 50
 OPEN_RUNS = 4
 MEMORY_BYTES = 1024**3
@@ -56,6 +60,7 @@ class OpenRun:
         self.path = path
         self.epochs: list[dict[str, Any]] = []
         self.requests = Requests()
+        self.timeline = Timeline(path)
         self._epochs = JsonlTail(path / "epochs.jsonl")
         self._requests = JsonlTail(path / "generator.jsonl")
         self._skipped = 0
@@ -126,6 +131,13 @@ class Experiments:
                 return run.path
         raise NotListedError
 
+    def _reader(self, directory: Path) -> OpenRun:
+        run = self._open.pop(directory, None) or OpenRun(directory)
+        self._open[directory] = run
+        while len(self._open) > OPEN_RUNS:
+            del self._open[next(iter(self._open))]
+        return run
+
     def _follow(self, path: Path) -> tuple[OpenRun, dict[str, Any], Any, bool]:
         manifest_path = latest_manifest(path)
         manifest = read_document(manifest_path, []) if manifest_path else {}
@@ -140,10 +152,7 @@ class Experiments:
                     "parameters": design,
                 }
         settled = final_counts(directory)
-        run = self._open.pop(directory, None) or OpenRun(directory)
-        self._open[directory] = run  # the most recent is last
-        while len(self._open) > OPEN_RUNS:
-            del self._open[next(iter(self._open))]
+        run = self._reader(directory)
         behind = run.follow(
             manifest.get("flow_quantum", 0),
             settled=settled is not None,
@@ -238,6 +247,18 @@ class Experiments:
         with self._lock:
             return list(self._follow(path)[0].epochs)
 
+    def timeline(self, path: Path) -> dict[str, Any]:
+        """Read archived or live series without blocking the network panel."""
+        manifest = latest_manifest(path)
+        directory = manifest.parent if manifest else path
+        with self._lock:
+            timeline = self._reader(directory).timeline
+        data = timeline.read(
+            read_document(directory / "manifest.json", []),
+            datetime.now(UTC).timestamp(),
+        )
+        return data | {"repetition": directory.name if directory != path else None}
+
     def _live(self, path: Path) -> tuple[bool, dict[str, Any]]:
         status = read_document(path / "status.json", [])
         lifecycle = self._summary(path)["lifecycle"]
@@ -328,6 +349,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(self.experiments.run(run))
         elif part == "epochs":
             self._json(self.experiments.epochs(run))
+        elif part == "timeline":
+            self._json(self.experiments.timeline(run))
         elif part == "resources":
             self._json(self.experiments.resources(run, query.get("node")))
         elif part == "logs":

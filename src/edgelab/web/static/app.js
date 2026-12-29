@@ -477,6 +477,15 @@ function showRun(id) {
       return;
     }
     const ui = { el, svg, number, bytes, percent, latest, spark, clock };
+    if (state.timeline) {
+      part("network", ["timeline",shown.summary.repetition], () =>
+        state.timeline.panel({...ui, ask, over, sameRepetition},id,()=>shown,state.timeline,()=>{
+          state.timeline = null;
+          redraw();
+          document.getElementById("open-timeline")?.focus({preventScroll:true});
+        }));
+      return;
+    }
     part("network", [state, shown.nodes, shown.peerGraph, shown.network, shown.windows,
       shown.observed, shown.plan, resources, shown.summary.lifecycle,
       shown.observed && Date.now()/1000-shown.observed.at>15],
@@ -490,6 +499,7 @@ function showRun(id) {
       resources = null;
       state.node = null;
       state.fn = "";
+      state.timeline = null;
     }
     shown = answer;
     document.title = `${shown.summary.name} · EdgeLab`;

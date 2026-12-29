@@ -150,3 +150,35 @@ Linux to select a spare CPU. The page is read-only and binds to loopback.
 
 Run `node --test tests/web/network.test.mjs` to check the monitor's traffic
 calculations locally without a browser or a deployment.
+
+## Explore intervals
+
+Select a node on the network and open **Timeline**. Selecting the generator
+first opens **All origins**, which sums emitted load across nodes. Choose a
+single node to see its queue alongside the load sent to that origin. Offloading
+can make those two series diverge.
+
+- Select **Nodes** or **Functions** to compare the values at the cursor. Click
+  a row to filter both charts. Clicking the same row again clears that filter.
+  Each miniature trend scales to its own peak.
+- Hover over either plot to inspect an interval. Click to pin it, or focus the
+  interval slider and use the arrow keys. **Latest** follows new measurements.
+  **Network** returns to the previous map selection.
+- A preview expands each configured window into its declared intervals and
+  shows configured rates only. During and after a run the monitor reads the
+  latest repetition, starting at its campaign anchor and excluding warm-up.
+  The first interval is numbered 1. Its time range includes the start and
+  excludes the end.
+- Generated requests/s counts k6 `emitted` events by their actual `emittedAt`
+  time, divided by the interval length. The active interval uses elapsed
+  seconds and is provisional. No recorded emission leaves a gap.
+- Queue depth uses the mean and population standard deviation of valid
+  `sync_queue_depth` scrapes within each interval. The band shows one standard
+  deviation on each side, clipped at zero. The sample count helps identify
+  incomplete coverage. **All functions** uses the global gauge with the empty
+  function label. It is never added to the per-function gauges. The charts
+  use the sampler's monotonic clock when aligned with the manifest and fall
+  back to UTC otherwise. Missing measurements leave gaps.
+
+Only the open timeline requests these series. The monitor reads the logs
+incrementally and can take several refreshes to catch up with a long archive.
