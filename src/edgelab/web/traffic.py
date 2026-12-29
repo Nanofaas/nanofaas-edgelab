@@ -26,6 +26,8 @@ def planned(
             "usable": prepared.get("executionUsable"),
             "reason": result.get("reason"),
         }
+        if prepared.get("executionUsable") is False:
+            continue
         for function, plan in (
             (result.get("plan") or {}).get("functions") or {}
         ).items():

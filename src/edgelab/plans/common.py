@@ -1026,6 +1026,7 @@ def add_one_shot_platforms(
                     lambda node=node: node.live_vm().host,
                     node.command,
                     environment.site_of(name),
+                    lifetime=node.vm,
                 )
                 for name, node in resources.nodes.items()
             },

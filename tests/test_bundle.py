@@ -263,3 +263,73 @@ def test_a_failed_qualification_does_not_start_the_experiment(tmp_path, monkeypa
     with pytest.raises(ValueError, match="did not qualify"):
         execute_bundle(folder, tmp_path / "run", display="none", execute=execute)
     assert not (tmp_path / "run/experiment").exists()
+
+
+def test_changed_profile_stops_before_experiment(tmp_path, monkeypatch):
+    from edgelab.bundles.workflow import execute_bundle
+
+    folder = tmp_path / "design"
+    output = tmp_path / "run"
+    cli(monkeypatch, "create", folder, "--vms", 5)
+
+    def execute(args):
+        directory = Path(args[args.index("--run-dir") + 1])
+        assert directory.name != "experiment"
+        directory.mkdir()
+        profile = output / "calibration/profile.json"
+        if directory.name == "calibration":
+            profile.write_text("measured")
+        else:
+            profile.write_text("replaced")
+            (directory / "timing.json").write_text('{"qualified":true}')
+
+    with pytest.raises(ValueError, match="profile changed"):
+        execute_bundle(folder, output, display="none", execute=execute)
+    assert not (output / "experiment.yaml").exists()
+
+
+def test_firewall_depends_on_both_guests_and_is_always_removed(tmp_path):
+    from nanolab.api import resource_of
+
+    from edgelab.bundles import Guest, Network
+
+    guests = {
+        key: Guest(
+            key,
+            "edge",
+            ip,
+            lambda _args: None,
+            lifetime=resource_of(key, lambda _: None, lambda *_: None),
+        )
+        for key, ip in [("a", "192.0.2.1"), ("b", "192.0.2.2")]
+    }
+    policy = Network.model_validate(
+        {"firewall": [{"source": "a", "target": "b", "port": 9999, "action": "drop"}]}
+    )
+    [rule] = policy.attach(guests, tmp_path)
+    assert rule.requires == (guests["a"].lifetime, guests["b"].lifetime)
+    assert rule.always_release
+
+
+def test_plan_requires_extension_before_building_workflow(tmp_path, monkeypatch):
+    from edgelab.commands import run
+
+    recipe = tmp_path / "network.py"
+    recipe.write_text(
+        "def configure(design): pass\ndef resources(context): return []\n"
+    )
+    folder = tmp_path / "design"
+    cli(monkeypatch, "create", folder, "--vms", 5, "--configure", recipe)
+    _, options = run._parse(
+        "plan",
+        [
+            str(folder / "calibration.yaml"),
+            "--environment",
+            str(folder / "environment.yaml"),
+        ],
+    )
+    monkeypatch.setattr(
+        run, "build_workflow", lambda *_a, **_kw: pytest.fail("late check")
+    )
+    with pytest.raises(ValueError, match="--resources"):
+        run._build(options, tmp_path)

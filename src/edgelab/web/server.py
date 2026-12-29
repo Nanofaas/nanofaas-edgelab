@@ -53,7 +53,6 @@ class OpenRun:
         self.path = path
         self.epochs: list[dict[str, Any]] = []
         self.requests = Requests()
-        self.events: deque[dict[str, Any]] = deque(maxlen=EVENTS)
         self._epochs = JsonlTail(path / "epochs.jsonl")
         self._requests = JsonlTail(path / "generator.jsonl")
         self._skipped = 0
@@ -61,20 +60,32 @@ class OpenRun:
     @property
     def skipped(self) -> int:
         """Count the damaged rows, which the plan and the counts leave out."""
-        return self._skipped + self._epochs.rejected + self.requests.skipped
+        return (
+            self._skipped
+            + self._epochs.rejected
+            + self._requests.rejected
+            + self.requests.skipped
+        )
 
     def follow(
         self, flow_quantum: float, *, settled: bool, cloud: str = "cloud"
     ) -> bool:
         """Read what is new, a bounded piece; tell whether more is waiting."""
-        for row in self._epochs.read():
+        epochs = self._epochs.read()
+        if self._epochs.restarted:
+            self.epochs.clear()
+            self._skipped = 0
+        for row in epochs:
             try:
                 self.epochs.append(planned(row, flow_quantum, cloud=cloud))
             except (AttributeError, KeyError, TypeError):
                 self._skipped += 1
         if settled:  # the report replaces hundreds of megabytes of rows
             return self._epochs.behind
-        self.requests.add(self._requests.read())
+        requests = self._requests.read()
+        if self._requests.restarted:
+            self.requests = Requests()
+        self.requests.add(requests)
         return self._epochs.behind or self._requests.behind
 
 
@@ -94,9 +105,9 @@ class Experiments:
             {"id": run.id, **self._summary(run.path)} for run in find_runs(self.root)
         ]
 
-    def _summary(self, path: Path) -> dict[str, Any]:
+    def _summary(self, path: Path, directory: Path | None = None) -> dict[str, Any]:
         try:
-            return summarize(path, datetime.now(UTC))
+            return summarize(path, datetime.now(UTC), directory=directory)
         except (AttributeError, KeyError, TypeError, ValueError, OSError) as error:
             return {
                 "name": path.name,
@@ -178,13 +189,15 @@ class Experiments:
                 if settled is None and (run.path / "generator.jsonl").exists()
                 else None
             )
+            plan = run.epochs[-1] if run.epochs else None
+            skipped = run.skipped
         parameters = manifest.get("parameters") or {}
         described = {
             node.get("id"): node
             for node in (manifest.get("parameters") or {}).get("nodes") or []
         }
         return {
-            "summary": self._summary(path),
+            "summary": self._summary(path, run.path),
             "manifest": {
                 name: manifest.get(name)
                 for name in (
@@ -210,11 +223,11 @@ class Experiments:
             else read_document(path / "topology.json", []).get("network", {}),
             "windows": parameters.get("windows") or [],
             "observed": observed,
-            "plan": run.epochs[-1] if run.epochs else None,
+            "plan": plan,
             "requests": {"settled": settled, "provisional": provisional},
             "events": events,
             "behind": behind,
-            "skipped": run.skipped,
+            "skipped": skipped,
         }
 
     def epochs(self, path: Path) -> list[dict[str, Any]]:
@@ -243,7 +256,10 @@ class Experiments:
             else {key: series[key] for key in ("cpu", "memory")}
             for name, series in shown["nodes"].items()
         }
-        return shown | {"nodes": nodes}
+        repetition = (
+            manifest.parent.name if manifest and manifest.parent != path else None
+        )
+        return shown | {"nodes": nodes, "repetition": repetition}
 
     def logs(self, path: Path, node: str | None) -> dict[str, Any]:
         """Return one node's newest lines."""

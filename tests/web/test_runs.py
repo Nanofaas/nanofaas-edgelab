@@ -155,3 +155,15 @@ def test_a_summary_says_which_repetition_it_shows(tmp_path, oracle_run):
     )
     alone = summarize(oracle_run, NOW)
     assert (alone["repetition"], alone["repetitions"]) == (None, 0)
+
+
+def test_a_bundle_can_contain_its_own_run_directories(tmp_path):
+    design = tmp_path / "five"
+    experiment = design / "first" / "experiment"
+    experiment.mkdir(parents=True)
+    (design / "edgelab-bundle.json").write_text("{}")
+    write_status(experiment, state="running")
+    assert [r.path for r in find_runs(tmp_path)] == [
+        design.resolve(),
+        experiment.resolve(),
+    ]

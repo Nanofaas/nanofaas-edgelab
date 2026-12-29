@@ -182,3 +182,11 @@ def test_named_cloud_receives_the_planned_flow(epoch_row):
         link["target"] == "regional" and link["rate"] == 3.5
         for link in planned(epoch_row, 0.05, cloud="regional")["links"]
     )
+
+
+def test_rejected_plan_keeps_diagnostics_but_contributes_no_rates(epoch_row):
+    epoch_row["nodes"]["edge-2"]["executionUsable"] = False
+    plan = planned(epoch_row, 0.05)
+    assert plan["nodes"]["edge-2"]["usable"] is False
+    assert plan["links"]
+    assert all(link["source"] != "edge-2" for link in plan["links"])

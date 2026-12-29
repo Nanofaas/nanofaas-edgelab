@@ -28,6 +28,7 @@ def log_lines(
     if manifest is None or node not in nodes:
         raise UnknownNodeError(f"unknown node: {node}")
     directory = manifest.parent
+    repetition = directory.name if directory != run else None
     limit = max(1, min(limit, MOST_LINES))
     try:
         if live:
@@ -43,8 +44,18 @@ def log_lines(
         else:
             source, lines = "file", _from_files(directory, node)
     except UnavailableError as error:
-        return {"source": "unavailable", "reason": str(error), "lines": []}
-    return {"source": source, "reason": None, "lines": lines[-limit:]}
+        return {
+            "source": "unavailable",
+            "reason": str(error),
+            "lines": [],
+            "repetition": repetition,
+        }
+    return {
+        "source": source,
+        "reason": None,
+        "lines": lines[-limit:],
+        "repetition": repetition,
+    }
 
 
 def _from_streams(streams: list[dict[str, Any]]) -> list[dict[str, Any]]:

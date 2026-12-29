@@ -308,3 +308,30 @@ def test_run_exposes_idle_peers_and_live_measurements(oracle_run):
     assert shown["peerGraph"]["edge-1"] == ["edge-5"]
     assert shown["observed"]["nodes"]
     assert shown["windows"] == []
+
+
+def test_replacing_generator_and_truncating_epochs_resets_their_totals(
+    server, oracle_run
+):
+    (oracle_run / "report.json").unlink()
+    path = address(server, oracle_run)
+    before = get(server, path).json()
+    generator = oracle_run / "generator.jsonl"
+    replacement = oracle_run / "new.jsonl"
+    replacement.write_bytes(generator.read_bytes())
+    replacement.replace(generator)
+    epochs = oracle_run / "epochs.jsonl"
+    epochs.write_text(epochs.read_text().splitlines()[0] + "\n")
+    after = get(server, path).json()
+    assert after["requests"] == before["requests"]
+    assert [plan["epoch"] for plan in get(server, path + "/epochs").json()] == [0]
+
+
+def test_resource_samples_identify_their_repetition(server, oracle_run):
+    path = address(server, oracle_run)
+    rep = oracle_run / "rep-1-test"
+    rep.mkdir()
+    (oracle_run / "manifest.json").rename(rep / "manifest.json")
+    assert get(server, path).json()["summary"]["repetition"] == rep.name
+    assert get(server, path + "/resources").json()["repetition"] == rep.name
+    assert get(server, path + "/logs?node=edge-1").json()["repetition"] == rep.name

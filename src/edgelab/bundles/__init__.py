@@ -34,6 +34,7 @@ class Guest:
     address: str | Callable[[], str]
     command: Callable[[tuple[str, ...]], object]
     site: str | None = None
+    lifetime: Resource[Any] | None = None
 
     @property
     def host(self) -> str:
@@ -97,7 +98,10 @@ class FirewallRule(BaseModel):
         def release(_inputs, rule):
             target.command((*prefix, "-D", *rule))
 
-        return resource_of(title, acquire, release)
+        guests = tuple(g.lifetime for g in (source, target) if g.lifetime is not None)
+        return resource_of(
+            title, acquire, release, requires=guests, always_release=True
+        )
 
 
 class Network(BaseModel):

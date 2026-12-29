@@ -179,10 +179,15 @@ def execute_bundle(
     output.mkdir(parents=True)
     environment = output / "environment.yaml"
     environment.write_text(yaml.safe_dump(files["environment"]))
+    profile = None
     for stage in STAGES:
         doc = files[stage]
         if stage != "calibration":
-            doc["oneShot"]["profile"] = _reference(output / "calibration/profile.json")
+            current = _reference(output / "calibration/profile.json")
+            if profile is not None and current != profile:
+                raise ValueError("calibration profile changed during qualification")
+            profile = current
+            doc["oneShot"]["profile"] = profile
         if stage == "experiment":
             timing = output / "qualification/timing.json"
             if json.loads(timing.read_bytes()).get("qualified") is not True:

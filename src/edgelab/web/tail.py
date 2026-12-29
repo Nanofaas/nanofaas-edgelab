@@ -14,11 +14,13 @@ class JsonlTail:
         self.chunk_bytes = chunk_bytes
         self.behind = False
         self.rejected = 0
+        self.restarted = False
         self._offset = 0
         self._inode: int | None = None
 
     def read(self) -> list[dict]:
         """Return the next complete rows; an unfinished last line waits."""
+        self.restarted = False
         try:
             stream = self.path.open("rb")
         except FileNotFoundError:
@@ -27,6 +29,7 @@ class JsonlTail:
         with stream:
             found = os.fstat(stream.fileno())
             if found.st_ino != self._inode or found.st_size < self._offset:
+                self.restarted = self._inode is not None
                 self._inode, self._offset, self.rejected = found.st_ino, 0, 0
             stream.seek(self._offset)
             data = stream.read(self.chunk_bytes)

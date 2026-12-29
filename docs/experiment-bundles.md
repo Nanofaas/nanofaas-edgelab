@@ -60,14 +60,18 @@ The [local policy example](../examples/bundles/local_policy.py) drops only UDP
 traffic from edge-1 to edge-2 on port 15001, inside the destination VM. Built-in
 filters require direct local IPv4 guests, iptables and permission to run it with
 `sudo -n` in the guest. The acquisition tags each rule and release deletes the
-same rule. The host firewall is untouched. A rule blocking a protocol port can
-cause preflight or qualification to fail. For a translated address or a remote
-site, supply a resource that understands the site's actual routing.
+same rule. The rule depends on both guests and is released even when Sonata
+retains the VMs for reuse. The host firewall is untouched. A rule blocking a
+protocol port can cause preflight or qualification to fail. For a translated
+address or a remote site, supply a resource that understands the site's routing.
 
 The same definition may implement `resources(context)` to return Sonata
 resources. The context provides `nodes`, `generator` and the current run
 `directory`. A guest exposes `id`, `kind`, `site`, its acquired `host` and
-`command(argv)`. Build resource handles in the factory. Read addresses and make
+`command(argv)`. A guest's `lifetime` is the Sonata VM resource. Pass it in
+`requires` when a custom resource needs that VM. Set `always_release=True`
+for temporary rules or tunnels that must be closed even when keeping guests.
+Build resource handles in the factory. Read addresses and make
 changes inside acquisition, and undo only owned changes in release. Sonata
 releases acquired resources before the VMs, including on measurement failures.
 Keep module initialization free of side effects. Planning also calls the factory.
@@ -109,7 +113,8 @@ Regenerate the bundle in a fresh directory after changing the design. The
 generated qualification and experiment templates initially contain placeholder
 references. The runner writes bound copies under the output directory using
 the profile and timing artifacts produced by that invocation. A failed
-qualification stops the sequence. The usual EdgeLab preflight, supervision,
+qualification or a change to the calibrated profile during qualification stops
+the sequence before the experiment. The usual EdgeLab preflight, supervision,
 cleanup and evidence checks still apply.
 
 ## Interpret the live graph
@@ -122,13 +127,26 @@ Linux to select a spare CPU. The page is read-only and binds to loopback.
   responses grouped by origin. Latencies are rounded to milliseconds.
   Successful responses with an explicit execution node contribute to routing.
   Missing destinations remain unplaced. Warm-up is excluded.
-- **Plan** uses the latest recorded allocation. Arrows are rates in requests per
-  second. Dashed lines show configured neighbours even if a link is idle.
+- **Load** groups requests by origin. **Execution** groups them by destination,
+  including local executions. For example, if one edge sends 10 requests/s
+  and all succeed, with 4 executed by a peer and 6 by the cloud, **Load** shows
+  10 at the origin. **Execution** shows 4 at the peer and 6 at the cloud.
+  If destinations are missing, the graph shows the known rates and uses a dash
+  where zero cannot be established.
+- **Plan** uses the latest recorded allocation. Rejected plans retain their
+  diagnostics and contribute no traffic. With multiple functions, select one
+  to filter planned rates and arrows. CPU, memory, latency and errors keep
+  their original scope. Dashed lines show configured neighbours even if idle.
   A plan does not establish that an execution happened.
 - **CPU and memory** come from Prometheus or the archived VM series. A dash
   means unavailable. Selecting a metric follows its highest measured node.
   Select a node to pin it, or use **Auto** to follow the maximum again.
   The panel flags failed admissions and CPU or known RAM usage at 90% or above.
 - Requests and plans refresh every two seconds, resources every five. A stale
-  window is labelled. At completion the evidence report takes precedence over
-  provisional counters. The web monitor never starts or stops a workflow.
+  window is labelled. When a repetition changes, the monitor discards earlier
+  resource samples and waits for matching data. At completion the evidence
+  report takes precedence over provisional counters. The web monitor never
+  starts or stops a workflow.
+
+Run `node --test tests/web/network.test.mjs` to check the monitor's traffic
+calculations locally without a browser or a deployment.

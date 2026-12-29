@@ -1,7 +1,7 @@
 // Display only the most recent snapshot. Navigation and polling belong to app.js.
 const sum = list => list.reduce((a, b) => a + b, 0);
 const missing = "—";
-const metrics = { load: "Load", cpu: "CPU", memory: "Memory", p95: "p95", errors: "Errors" };
+const metrics = { load: "Load", execution: "Execution", cpu: "CPU", memory: "Memory", p95: "p95", errors: "Errors" };
 const norm = v => Math.max(0, Math.min(1, v));
 const nameOf = node => node.kind || (node.id === "cloud" ? "cloud" : "edge");
 
@@ -42,6 +42,29 @@ function totals(links) {
   return [...values.values()];
 }
 
+// Origin and destination totals use the same routes. Missing assignments are
+// unknown, so a zero is meaningful only when the allocation is complete.
+export function routeRates(plan, observed, selected = "") {
+  const links = totals(plan
+    ? plan.links.filter(link => !selected || link.function === selected)
+    : (observed?.links || []).map(link => ({...link, rate:link.count / observed.seconds})));
+  const origins = new Map(), destinations = new Map();
+  for (const {source, target, rate} of links) {
+    origins.set(source, (origins.get(source) || 0) + rate);
+    destinations.set(target, (destinations.get(target) || 0) + rate);
+  }
+  const nodes = Object.values(plan?.nodes || {});
+  const rejected = nodes.filter(node => node.usable === false).length;
+  const complete = plan ? !rejected && nodes.some(n => n.usable)
+    : links.length > 0 && !observed?.unplaced;
+  const known = value => value > 0 || complete ? value : null;
+  return {
+    links, rejected, known,
+    outbound: key => origins.get(key) || 0,
+    executed: key => known(destinations.get(key) || 0),
+  };
+}
+
 export function networkPanel(ui, id, data, resources, state, refresh) {
   const { el, svg, number, bytes, percent, latest, spark, clock } = ui;
   const { nodes, plan, observed, summary } = data;
@@ -57,10 +80,10 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
   const layer = preview ? "design" : usingPlan ? "plan" : "observed";
   const active = preview ? "load" : state.metric || "load";
   const rows = observed?.nodes || {};
-  const observedLinks = (observed?.links || []).map(link =>
-    ({...link, rate: link.count / observed.seconds}));
-  const links = totals(usingPlan ? plan.links : observedLinks);
-  const outbound = key => sum(links.filter(l => l.source === key).map(l => l.rate));
+  const selected = usingPlan ? state.fn || "" : "";
+  const functions = usingPlan ? [...new Set([...plan.links.map(l => l.function), selected])]
+    .filter(Boolean).sort() : [];
+  const {links, outbound, executed, known, rejected} = routeRates(usingPlan ? plan : null, observed, selected);
   const inputs = node => {
     if (preview) {
       const rates = window?.rates[node.id];
@@ -71,6 +94,7 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
   };
   const labels = {
     load: preview ? "Offered load" : usingPlan ? "Planned origin rate" : "Sent by origin",
+    execution: usingPlan ? "Planned execution" : "Reported execution",
     cpu: "CPU utilization", memory: "Memory used", p95: "Response p95", errors: "Failed responses",
   };
   const amount = (key, v) => v == null ? missing : key === "memory" ? bytes(v)
@@ -78,7 +102,7 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
     : key === "p95" ? number(v) + " ms" : number(v, 2) + " /s";
   const detailed = nodes.map(node => {
     const series = resources?.nodes?.[node.id], r = rows[node.id];
-    const values = {load: inputs(node), cpu:latest(series?.cpu), memory:latest(series?.memory),
+    const values = {load: inputs(node), execution: executed(node.id), cpu:latest(series?.cpu), memory:latest(series?.memory),
       p95:r?.p95Ms, errors:r?.answered ? r.failed / r.answered : null};
     const value = values[active];
     return { ...node, series, values, value };
@@ -111,8 +135,7 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
   const remote = links.filter(l=>l.source!==l.target);
   const horizontal = sum(remote.filter(l=>l.target!==cloud?.id).map(l=>l.rate));
   const distant = sum(remote.filter(l=>l.target===cloud?.id).map(l=>l.rate));
-  const routeAvailable = usingPlan || links.length > 0;
-  const rate = value => routeAvailable ? amount("load",value) : missing;
+  const rate = value => amount("load", known(value));
   const cpu = detailed.filter(n=>n.values.cpu!=null).sort((a,b)=>b.values.cpu-a.values.cpu)[0];
   const stats = el("div",{class:"stats"},
     info(labels.load,load.length ? amount("load",sum(load)) : missing,
@@ -228,7 +251,7 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
         detail("Peers",ips.length?ips.join(", "):missing));
       for(const [fn,v] of Object.entries(window?.rates[focus.id]||{}))details.push(detail(fn,amount("load",v)));
     }else{
-      for(const k of ["cpu","memory","p95","errors"]){
+      for(const k of ["execution","cpu","memory","p95","errors"]){
         const line=focus.series?.[k];
         details.push(detail(labels[k],[line?.length?spark(line,labels[k]):null,amount(k,focus.values[k])]));
       }
@@ -243,10 +266,15 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
   }
   const siteCount = new Set(Object.values(deployment.placement || {})).size;
   const description = preview ? "Preview · no machines acquired" : usingPlan ?
-    "Planned routes · "+rate(local)+" local" : observed ?
+    "Planned routes · "+rate(local)+" local"+(rejected?" · "+rejected+" rejected":"") : observed ?
       "Responses · "+clock(new Date(observed.at*1000).toISOString())+" · "+observed.unplaced+" without destination" :
       "Waiting for timestamped requests";
-  const caption = active==="load"||active==="p95"?"Rings relative to peak":
+  const filter = functions.length > 1 || selected ? el("select", {
+    id:"plan-function", "aria-label":"Plan function",
+    onchange: event => change("fn", event.target.value),
+  }, el("option", {value:"", selected:!selected}, "All functions"),
+    functions.map(fn => el("option", {value:fn, selected:fn===selected}, fn))) : null;
+  const caption = active==="load"||active==="execution"||active==="p95"?"Rings relative to peak":
     active==="memory"?"Rings relative to VM capacity or peak":"Rings show percentages";
   return el("section",{class:"network"},
     stats,
@@ -256,17 +284,17 @@ export function networkPanel(ui, id, data, resources, state, refresh) {
         preview ? segment(data.windows.map((w,i)=>option("window",i,w.id,i===(state.window||0)))) :
           [segment(observed?option("layer","observed","Observed",layer==="observed"):null,
             plan?option("layer","plan","Plan",usingPlan):null),
-          segment(Object.entries(metrics).map(([k,label])=>option("metric",k,label,active===k)))]),
+          el("div",{class:"segment metrics"},Object.entries(metrics).map(([k,label])=>option("metric",k,label,active===k)))]),
       el("div",{class:"network-body"},
         el("div",{class:"graph"},
-          el("div",{class:"net-caption"},hint(description),
+          el("div",{class:"net-caption"},filter,hint(description),
             hint(preview?"Select a node":caption),el("button",{id:"fit",type:"button",onclick:()=>change("zoom",!state.zoom)},state.zoom?"Fit":"Zoom")),
           el("div",{class:"scroll canvas"},map),
           el("div",{class:"map-key"},
             Object.keys(peers).length?el("span",{class:"key-peer"},"Peer link"):null,
             !usingPlan?el("span",{class:"key-load"},edges.length>5&&!driving?"Selected input":"Input"):null,
             el("span",{class:"key-edge"},"Edge"),el("span",{class:"key-cloud"},"Cloud"),
-            hint(preview?"Configured requests/s":"Rates in requests/s"))),
+            hint(preview?"Configured requests/s":selected?"Filter applies to planned rates only":"Rates in requests/s"))),
         el("aside",{class:"inspector"},details))),
     !preview && observed && Date.now()/1000-observed.at>15 && summary.lifecycle==="running"
       ? el("p",{class:"notice warning"},"Generator data is stale. Showing the last recorded window.") : null);

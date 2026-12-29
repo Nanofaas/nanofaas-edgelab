@@ -87,6 +87,8 @@ def _build(
 ) -> tuple[OneShotScenario, OneShotEnvironment, Workflow, Selection]:
     scenario = load_scenario(options.scenario)
     environment = load_environment(options.environment)
+    if environment.network.extension_sha256 and not options.resources:
+        raise ValueError("pass --resources with the trusted Python definition")
     if options.resources:
         digest = hashlib.sha256(options.resources.read_bytes()).hexdigest()
         if digest != environment.network.extension_sha256:

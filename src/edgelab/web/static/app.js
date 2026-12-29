@@ -63,7 +63,7 @@ function part(name, data, build) {
   if (x && made.querySelector(".canvas")) made.querySelector(".canvas").scrollLeft = x;
   if (scroll) made.querySelector(".events, .log").scrollTop = scroll;
   if (focus) {
-    [...made.querySelectorAll("a, button, input, [tabindex]")]
+    [...made.querySelectorAll("a, button, input, select, [tabindex]")]
       .find((n) => n.id === focus || n.getAttribute("href") === focus)?.focus();
   }
 }
@@ -454,6 +454,9 @@ function events(shown) {
     : el("p", { class: "soft" }, "No event recorded.")));
 }
 
+const sameRepetition = (shown, source) =>
+  (source.repetition ?? null) === (shown.summary.repetition ?? null);
+
 const over = (shown) => FINISHED.includes(shown.summary.lifecycle) && !shown.behind;
 
 function showRun(id) {
@@ -475,6 +478,11 @@ function showRun(id) {
     const answer = await ask(`/api/runs/${id}`);
     if (view !== mine) return true;
     const first = !shown;
+    if (shown && shown.summary.repetition !== answer.summary.repetition) {
+      resources = null;
+      state.node = null;
+      state.fn = "";
+    }
     shown = answer;
     document.title = `${shown.summary.name} · EdgeLab`;
     header(id, shown.summary);
@@ -488,12 +496,14 @@ function showRun(id) {
     events(shown);
     if (first) {
       repeat(5, async () => {
+        const finished = over(shown);
         const series = await ask(`/api/runs/${id}/resources`);
         if (view !== mine) return true;
+        if (!sameRepetition(shown, series)) return false;
         resources = series;
         redraw();
         nodes(id, shown, resources);
-        return over(shown);
+        return finished && over(shown);
       });
     }
     return over(shown);
@@ -510,6 +520,9 @@ function showNode(id, node) {
     const [shown, resources, logs] = await Promise.all([ask(`/api/runs/${id}`),
       ask(`/api/runs/${id}/resources${query}`), ask(`/api/runs/${id}/logs${query}`)]);
     if (view !== mine) return true;
+    if ([resources, logs].some(source => !sameRepetition(shown, source))) {
+      throw new Unreadable("Repetition changed. Refreshing metrics and logs…");
+    }
     document.title = `${node} · ${shown.summary.name} · EdgeLab`;
     header(id, shown.summary, node);
     const series = resources.nodes[node];
