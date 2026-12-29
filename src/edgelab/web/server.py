@@ -30,6 +30,9 @@ TYPES = {
     "network.js": "text/javascript; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
     "style.css": "text/css; charset=utf-8",
+    "midnight.css": "text/css; charset=utf-8",
+    "atlas.css": "text/css; charset=utf-8",
+    "pulsar.css": "text/css; charset=utf-8",
     "plotly.js": "text/javascript; charset=utf-8",
 }
 PAGE_POLICY = (

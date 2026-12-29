@@ -309,7 +309,7 @@ export function designCard(el, svg, run, design) {
   for(const [key,targets] of Object.entries(peers)){
     for(const to of targets){
       if(to>key && points.has(key) && points.has(to)){
-        links.push(svg("path",{d:"M"+points.get(key)+"L"+points.get(to),stroke:"#578094","stroke-width":5}));
+        links.push(svg("path",{d:"M"+points.get(key)+"L"+points.get(to),stroke:"var(--peer)","stroke-width":5}));
       }
     }
   }
@@ -318,9 +318,9 @@ export function designCard(el, svg, run, design) {
     design?.network?.firewall?.length?"Firewall":null].filter(Boolean);
   return el("a",{class:"design-card",href:"#/run/"+run.id},
     svg("svg",{viewBox:"0 0 "+width+" "+height,"aria-hidden":"true"},
-      links,[...points].map(([key,[cx,cy]])=>svg("circle",{cx,cy,r:24,fill:"#12283d",
-        stroke:key===cloud?.id?"#a18eff":"#4ce1c4","stroke-width":8})),
-      svg("rect",{x:45,y:height/2-24,width:48,height:48,rx:11,fill:"#412f24",stroke:"#ffc877","stroke-width":7})),
+      links,[...points].map(([key,[cx,cy]])=>svg("circle",{cx,cy,r:24,fill:"var(--disk)",
+        stroke:key===cloud?.id?"var(--cloud-tone)":"var(--edge-tone)","stroke-width":8})),
+      svg("rect",{x:45,y:height/2-24,width:48,height:48,rx:11,fill:"var(--driver)",stroke:"var(--input-tone)","stroke-width":7})),
     el("div",{},el("span",{class:"eyebrow"},tags.join(" · ")),
       el("h3",{},run.name),el("span",{class:"soft"}, design?
         edges.length+" edges · 1 cloud · "+design.windows.length+" windows":"Preview unavailable")),

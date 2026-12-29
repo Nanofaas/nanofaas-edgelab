@@ -52,6 +52,10 @@ opens a read-only page on `http://127.0.0.1:8765/` over the runs in
 traffic, requests, nodes, logs and a comparison of up to three runs. It starts
 and stops independently of the experiments and cannot act on them.
 
+Choose **Midnight** (dark), **Atlas** (light) or **Pulsar** (sci-fi) in the
+header. The browser remembers the theme. Switching keeps the selected metric,
+node, filters and zoom.
+
 The page answers only on the operator host. From another computer, open a tunnel
 and then the same address:
 

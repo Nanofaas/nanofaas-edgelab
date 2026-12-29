@@ -1,0 +1,13 @@
+/* Default palette, also used before the theme preference is read. */
+:root {
+  color-scheme:dark;
+  --plane:#09121e; --surface:#111e2e; --ink:#f2f7ff; --soft:#a0b2c8;
+  --edge:#25374d; --grid:#23344b; --axis:#38516a; --link:#80eddf;
+  --series-1:#40d6be; --series-2:#b098ff; --series-3:#ffb868;
+  --critical:#ff7f87; --good:#51ddb2; --warning:#f8bc74; --track:#354c61;
+  --bar:#0d1928; --control:#192c41; --selected:#234244;
+  --edge-tone:#4ce1c4; --cloud-tone:#a18eff; --input-tone:#ffc877;
+  --disk:#112639; --cloud:#242640; --driver:#302b24; --peer:#587590;
+  --canvas:#0b1725;
+  --map:radial-gradient(#253851 1px, transparent 1px) 0 0 / 19px 19px, var(--canvas);
+}

@@ -1,0 +1,47 @@
+:root[data-theme="pulsar"] {
+  color-scheme:dark;
+  --plane:#050613; --surface:#101329; --ink:#f4f6ff; --soft:#acb6dc;
+  --edge:#2b365c; --grid:#242d51; --axis:#44568a; --link:#6bfaff;
+  --series-1:#35f1ff; --series-2:#d99bff; --series-3:#ffca66;
+  --critical:#ff688d; --good:#6ef5c0; --warning:#ffca66; --track:#25466c;
+  --bar:#0b0e22; --control:#192043; --selected:#11304b;
+  --edge-tone:#45f5ff; --cloud-tone:#db94ff; --input-tone:#ffca66;
+  --disk:#091a34; --cloud:#241444; --driver:#302338; --peer:#4b6a99;
+  --canvas:#070b20;
+  --map:radial-gradient(ellipse at 50% 50%,#23297a55,transparent 70%),
+    linear-gradient(90deg,#6286ff14 1px,transparent 1px) center / 32px 32px,
+    linear-gradient(#6286ff14 1px,transparent 1px) center / 32px 32px,
+    radial-gradient(#779dff55 1px,transparent 1.4px) center / 32px 32px,var(--canvas);
+}
+[data-theme="pulsar"] body {
+  background:radial-gradient(ellipse at 85% 0%,#3f176555,transparent 45%),var(--plane);
+  min-height:100vh;
+}
+[data-theme="pulsar"] .top {border-image:linear-gradient(90deg,var(--edge-tone),#193669 40%,var(--cloud-tone)) 1}
+[data-theme="pulsar"] :is(.brand,h1,h2,.node-heading h3,.design-card h3) {letter-spacing:.025em; font-weight:720}
+[data-theme="pulsar"] :is(.readonly,.stat .soft,.eyebrow,.net-caption,.stat strong,.reading-row b,.topology text) {
+  font-family:ui-monospace,Menlo,monospace;
+}
+[data-theme="pulsar"] :is(.readonly,.stat .soft,.eyebrow) {font-size:11px; text-transform:uppercase; letter-spacing:1.25px}
+[data-theme="pulsar"] :is(.stat,.network-shell,.card,.design-card) {
+  border-radius:6px; background:linear-gradient(116deg,#141936,#0d1026);
+}
+[data-theme="pulsar"] :is(.stat,.design-card) {position:relative}
+[data-theme="pulsar"] :is(.stat,.design-card)::before {
+  content:""; position:absolute; left:14px; top:-1px; width:32px; height:2px;
+  background:var(--edge-tone); box-shadow:0 0 9px var(--edge-tone);
+}
+[data-theme="pulsar"] :is(.stat,.design-card):nth-child(even)::before {background:var(--cloud-tone); box-shadow:0 0 9px var(--cloud-tone)}
+[data-theme="pulsar"] .stat:first-child strong {text-shadow:0 0 18px #42f6ff69}
+[data-theme="pulsar"] .canvas {position:relative; background:var(--map); isolation:isolate}
+[data-theme="pulsar"] .canvas::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:repeating-radial-gradient(circle at center,transparent 0 74px,#7594ff21 75px,transparent 76px);
+}
+[data-theme="pulsar"] .machine .halo {stroke:var(--tone); stroke-width:1; stroke-dasharray:1 7; opacity:.65}
+[data-theme="pulsar"] .machine.selected .halo {stroke-dasharray:43 24.55; stroke-width:2.5; opacity:1}
+[data-theme="pulsar"] :is(.machine .gauge,.pulse,.generator rect,.brand svg) {filter:drop-shadow(0 0 4px var(--tone,var(--edge-tone)))}
+[data-theme="pulsar"] .machine .disk {stroke-width:2}
+[data-theme="pulsar"] .design-card svg {background:var(--map)}
+[data-theme="pulsar"] .design-card circle {filter:drop-shadow(0 0 10px var(--edge-tone))}
+[data-theme="pulsar"] .segment button[aria-pressed=true] {box-shadow:inset 0 -2px var(--edge-tone)}

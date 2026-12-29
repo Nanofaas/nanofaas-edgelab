@@ -5,6 +5,12 @@ import { networkPanel, designCard } from "./network.js";
 const main = document.getElementById("main");
 const connection = document.getElementById("connection");
 const zone = document.getElementById("zone");
+const themes = document.getElementById("themes");
+const savedTheme = localStorage.getItem("theme");
+for (const input of themes.querySelectorAll("input")) {
+  if (input.value === savedTheme) input.checked = true;
+}
+document.documentElement.dataset.theme = themes.querySelector(":checked").value;
 const SVG = "http://www.w3.org/2000/svg";
 const DASH = "—";
 const FINISHED = ["completed", "failed"];
@@ -206,9 +212,11 @@ function wall(seconds) {
 }
 
 // One measure, one axis. `lines`: [{name, points: [[x, y|null]], color}].
-async function draw(node, lines, { time = false, format = "", zero = true, x = "" }) {
+async function draw(node, lines, options) {
+  const { time = false, format = "", zero = true, x = "" } = options;
   const library = await loadPlotly();
   if (!node.isConnected) return;
+  node.redrawTheme = () => draw(node, lines, options);
   const axis = {
     gridcolor: color("--grid"), linecolor: color("--axis"), zerolinecolor: color("--axis"),
     tickfont: { color: color("--soft") },
@@ -666,7 +674,13 @@ window.addEventListener("hashchange", () => open());
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) view.turns.forEach((turn) => turn());
 });
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => open(false));
+themes.addEventListener("change", (event) => {
+  const theme = event.target.value;
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+  // Plotly snapshots CSS colors when drawing. Leave the live view and its state intact.
+  for (const chart of main.querySelectorAll(".chart")) chart.redrawTheme?.();
+});
 zone.addEventListener("click", () => {
   utc = !utc;
   localStorage.setItem("utc", utc ? "yes" : "no");

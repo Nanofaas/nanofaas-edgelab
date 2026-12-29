@@ -6,15 +6,26 @@
 <title>EdgeLab</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/midnight.css">
+<link rel="stylesheet" href="/static/atlas.css">
+<link rel="stylesheet" href="/static/pulsar.css">
 <script type="module" src="/static/app.js"></script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="#/"><svg aria-hidden="true" width="31" height="31" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.3">
     <path d="M7 9 23 5 26 22 11 27 7 9 26 22M11 27 23 5"/>
-    <g fill="#0f1825"><circle cx="7" cy="9" r="3.5"/><circle cx="23" cy="5" r="3.5"/><circle cx="26" cy="22" r="3.5"/><circle cx="11" cy="27" r="3.5"/></g>
+    <g fill="var(--bar)"><circle cx="7" cy="9" r="3.5"/><circle cx="23" cy="5" r="3.5"/><circle cx="26" cy="22" r="3.5"/><circle cx="11" cy="27" r="3.5"/></g>
   </svg>EdgeLab</a>
   <span class="readonly">Experiment monitor</span>
+  <div id="themes" role="radiogroup" aria-label="Theme">
+    <label><input type="radio" name="theme" value="midnight" checked>
+      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M17 12A7.6 7.6 0 0 1 8 3a7.5 7.5 0 1 0 9 9Z"/></svg>Midnight</label>
+    <label><input type="radio" name="theme" value="atlas">
+      <svg aria-hidden="true" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><ellipse cx="10" cy="10" rx="3.4" ry="7.5"/><path d="M3 10h14"/></svg>Atlas</label>
+    <label><input type="radio" name="theme" value="pulsar">
+      <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 1.5Q11 9 18.5 10 11 11 10 18.5 9 11 1.5 10 9 9 10 1.5Z"/><path d="M15 2v4m-2-2h4"/></svg>Pulsar</label>
+  </div>
   <button id="zone" type="button" aria-pressed="false">Show UTC</button>
 </header>
 <p id="connection" role="alert" hidden></p>

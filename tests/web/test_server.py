@@ -135,7 +135,14 @@ def test_the_page_and_its_parts_are_served(server):
     )
     assert page.headers["Cache-Control"] == "no-store"
     assert page.headers["X-Content-Type-Options"] == "nosniff"
-    for name in ("app.js", "style.css", "plotly.js"):
+    for theme in ("midnight", "atlas", "pulsar"):
+        assert f'value="{theme}"' in page.body.decode()
+        assert f'href="/static/{theme}.css"' in page.body.decode()
+        sheet = get(server, f"/static/{theme}.css")
+        assert sheet.status == 200
+        assert sheet.headers["Content-Type"] == "text/css; charset=utf-8"
+        assert b"--plane:" in sheet.body
+    for name in ("app.js", "network.js", "style.css", "plotly.js"):
         assert get(server, f"/static/{name}").status == 200
 
 
